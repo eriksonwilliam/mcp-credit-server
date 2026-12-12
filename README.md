@@ -2,7 +2,7 @@
 
 Servidor [MCP](https://modelcontextprotocol.io) em Java (Spring Boot + Spring AI) que expõe um domínio de **crédito fictício** para agentes de IA — somente leitura e simulação, sem nenhuma movimentação real.
 
-> **Status:** fase 1 — domínio fictício de crédito rotativo e cinco ferramentas somente leitura. Sem banco e sem dado real; simulação entra na fase 2.
+> **Status:** fase 2 — consultas e simulações (compra parcelada e pagamento com rotativo) sobre o domínio fictício, sem gravar nada. Sem banco e sem dado real.
 
 ## Por que existe
 
@@ -59,8 +59,10 @@ O servidor anuncia as capacidades `tools`, `resources` e `prompts`. Recursos e p
 | `consultar_fatura` | fatura de uma competência, ou a mais recente já fechada |
 | `extrato_recente` | últimos lançamentos (compras e pagamentos) |
 | `resumo_carteira` | consolidado da carteira e faturas por status |
+| `simular_compra_parcelada` | projetar uma compra parcelada: parcelas, juros e impacto no limite |
+| `simular_pagamento_fatura` | projetar o pagamento total ou parcial da fatura fechada e o rotativo |
 
-Todas são somente leitura e se declaram assim (`readOnlyHint: true`). Valores em centavos, datas em ISO-8601. Perguntas, chamadas e respostas reais em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md).
+Todas são somente leitura e se declaram assim (`readOnlyHint: true`). As simulações devolvem `"natureza": "SIMULACAO"`, as premissas usadas (marcadas como fictícias) e um aviso de que não são oferta nem aprovação de crédito; taxas padrão fictícias de 0% na compra parcelada e 9,99% ao mês no rotativo. Valores em centavos, datas em ISO-8601. Perguntas, chamadas e respostas reais em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md).
 
 ### Massa fictícia
 
