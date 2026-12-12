@@ -35,8 +35,9 @@ class TradutorDeFerramentasTest {
 
     @Test
     void sucessoDevolveConteudoEstruturadoETextoComOMesmoJson() {
-        SyncToolSpecification especificacao = tradutor.especificacao(
-                ferramenta(argumentos -> new Saida(argumentos.texto("clienteId"), 1234)));
+        SyncToolSpecification especificacao = tradutor.especificacao(new FerramentaDeConsulta("teste", "Teste",
+                "Ferramenta de teste.", "{\"type\":\"object\",\"properties\":{\"clienteId\":{\"type\":\"string\"}}}",
+                Saida.class, argumentos -> new Saida(argumentos.texto("clienteId"), 1234)));
 
         CallToolResult resultado = especificacao.callHandler().apply(null,
                 CallToolRequest.builder().name("teste").arguments(Map.of("clienteId", "CLI-001")).build());
@@ -55,6 +56,16 @@ class TradutorDeFerramentasTest {
         assertThat(resultado.isError()).isTrue();
         assertThat(texto(resultado)).isEqualTo("Cliente CLI-404 não encontrado.");
         assertThat(resultado.structuredContent()).isNull();
+    }
+
+    @Test
+    void campoDesconhecidoEhRecusadoMesmoSemAValidacaoDoSdk() {
+        // executar() é chamado direto: prova a segunda barreira, independente do schema no SDK.
+        CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> new Saida("CLI-001", 1)),
+                Map.of("campoInjetado", "x"));
+
+        assertThat(resultado.isError()).isTrue();
+        assertThat(texto(resultado)).isEqualTo("Esta ferramenta não aceita argumentos.");
     }
 
     @Test

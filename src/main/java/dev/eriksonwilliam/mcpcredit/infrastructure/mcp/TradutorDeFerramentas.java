@@ -9,6 +9,8 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.annotation.method.tool.utils.McpJsonSchemaGenerator;
@@ -59,7 +61,7 @@ public final class TradutorDeFerramentas {
 
     CallToolResult executar(FerramentaDeConsulta ferramenta, Map<String, Object> argumentos) {
         try {
-            Object resposta = ferramenta.consulta().apply(new Argumentos(argumentos));
+            Object resposta = ferramenta.consulta().apply(new Argumentos(argumentos, camposAceitos(ferramenta)));
             return CallToolResult.builder()
                     .structuredContent(json.convertValue(resposta, MAPA))
                     // Texto com o mesmo JSON, para clientes que ainda não leem structuredContent.
@@ -71,6 +73,14 @@ public final class TradutorDeFerramentas {
             LOG.error("Falha inesperada na ferramenta {}", ferramenta.nome(), inesperada);
             return falha(MENSAGEM_DE_ERRO_INTERNO);
         }
+    }
+
+    /** Os campos aceitos saem do próprio schema de entrada: uma fonte só. */
+    private Set<String> camposAceitos(FerramentaDeConsulta ferramenta) throws IOException {
+        Map<String, Object> schema = json.readValue(ferramenta.schemaDeEntrada(), MAPA);
+        return ((Map<?, ?>) schema.get("properties")).keySet().stream()
+                .map(String.class::cast)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static CallToolResult falha(String mensagem) {
