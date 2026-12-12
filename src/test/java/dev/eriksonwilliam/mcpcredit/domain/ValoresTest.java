@@ -59,6 +59,30 @@ class ValoresTest {
     }
 
     @Test
+    void clienteExigeIdNomeELimite() {
+        ClienteId id = ClienteId.numero(1);
+        Centavos limite = Centavos.de(1);
+        assertThatThrownBy(() -> new Cliente(null, "n", limite, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Cliente(id, "n", null, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Cliente(id, null, limite, 10)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Cliente(id, "  ", limite, 10)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void transacaoExigeTodosOsCamposEValorPositivo() {
+        Centavos um = Centavos.de(1);
+        TipoTransacao compra = TipoTransacao.COMPRA;
+        assertThatThrownBy(() -> new Transacao(null, "d", um, compra)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Transacao(DIA, "d", um, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Transacao(DIA, "d", null, compra)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Transacao(DIA, null, um, compra)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Transacao(DIA, "", um, compra)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Transacao(DIA, "d", Centavos.ZERO, compra))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new Transacao(DIA, "d", um, compra).valor()).isEqualTo(um);
+    }
+
+    @Test
     void faturaTotalizaAsComprasEEImutavel() {
         List<Transacao> compras = new ArrayList<>(List.of(compra(1000), compra(250)));
         Fatura fatura = fatura(StatusFatura.FECHADA, compras);

@@ -4,6 +4,12 @@ package dev.eriksonwilliam.mcpcredit.domain;
 public record Cliente(ClienteId id, String nome, Centavos limiteTotal, int diaVencimento) {
 
     public Cliente {
+        if (id == null || limiteTotal == null) {
+            throw new IllegalArgumentException("cliente exige id e limite total");
+        }
+        if (nome == null || nome.isBlank()) {
+            throw new IllegalArgumentException("cliente exige nome");
+        }
         if (limiteTotal.valor() <= 0) {
             throw new IllegalArgumentException("limite total deve ser positivo");
         }
