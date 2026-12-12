@@ -54,4 +54,54 @@ public final class Respostas {
             int faturasFechadas,
             int faturasPagas) {
     }
+
+    /**
+     * Premissas de uma simulação, sempre devolvidas junto com o resultado para
+     * que quem lê saiba exatamente o que foi assumido.
+     */
+    public record PremissasDaSimulacao(
+            boolean ficticias,
+            int taxaMensalPontosBase,
+            BigDecimal taxaMensalPercentual,
+            boolean taxaPadrao,
+            int prazoMeses,
+            String arredondamento,
+            List<String> regras) {
+    }
+
+    public record ParcelaSimulada(int numero, String competencia, String vencimento, long valorCentavos) {
+    }
+
+    public record CompraParceladaSimulada(
+            String natureza,
+            String aviso,
+            String clienteId,
+            long valorCentavos,
+            int parcelas,
+            List<ParcelaSimulada> cronograma,
+            long totalCentavos,
+            long jurosCentavos,
+            long disponivelAntesCentavos,
+            boolean cabeNoLimite,
+            long disponivelDepoisCentavos,
+            long excedenteCentavos,
+            PremissasDaSimulacao premissas) {
+    }
+
+    public record PagamentoSimulado(
+            String natureza,
+            String aviso,
+            String clienteId,
+            String competencia,
+            String vencimento,
+            long totalFaturaCentavos,
+            long valorPagamentoCentavos,
+            boolean quitada,
+            long saldoRotativoCentavos,
+            long jurosRotativoCentavos,
+            long saldoProximaFaturaCentavos,
+            long disponivelAntesCentavos,
+            long disponivelDepoisCentavos,
+            PremissasDaSimulacao premissas) {
+    }
 }

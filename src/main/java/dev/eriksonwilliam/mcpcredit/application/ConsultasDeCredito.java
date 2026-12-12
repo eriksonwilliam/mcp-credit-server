@@ -110,9 +110,7 @@ public final class ConsultasDeCredito {
     }
 
     private Cliente buscarCliente(String clienteId) {
-        ClienteId id = ClienteId.de(clienteId);
-        return carteira.cliente(id).orElseThrow(() -> new NaoEncontradoException(
-                "Cliente " + id + " não encontrado. Use listar_clientes para ver os clientes disponíveis."));
+        return BuscaDeCliente.buscar(carteira, clienteId);
     }
 
     private static Fatura buscarFatura(ClienteId id, List<Fatura> faturas, YearMonth competencia) {
