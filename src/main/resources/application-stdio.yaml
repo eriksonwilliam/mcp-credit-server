@@ -1,0 +1,15 @@
+# Perfil para clientes que iniciam o servidor como processo filho (stdio).
+# O stdout passa a ser o canal JSON-RPC, então nada além do protocolo pode
+# ser escrito nele: sem banner e sem log no console.
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+  ai:
+    mcp:
+      server:
+        stdio: true
+
+logging:
+  threshold:
+    console: "OFF"
