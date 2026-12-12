@@ -1,0 +1,22 @@
+# Build
+target/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Segredos e configuração local: nunca versionar
+.env
+.env.*
+*.local.yaml
+*.local.yml
+application-local.*
