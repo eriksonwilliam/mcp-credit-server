@@ -21,3 +21,14 @@ server:
   # Só loopback: o endpoint MCP HTTP não tem autenticação nesta fase.
   address: 127.0.0.1
   port: 8080
+
+mcp-credit:
+  http:
+    # Validação de Host contra DNS rebinding e de Origin contra páginas de
+    # terceiros chamando o servidor local pelo navegador.
+    hosts-permitidos:
+      - localhost:*
+      - 127.0.0.1:*
+    origens-permitidas:
+      - http://localhost:*
+      - http://127.0.0.1:*
