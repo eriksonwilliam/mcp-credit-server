@@ -33,10 +33,11 @@ public final class SimulacoesDeCredito {
             + "são arredondados ao centavo mais próximo, com meio centavo para cima (HALF_UP).";
 
     private static final List<String> REGRAS_DA_COMPRA = List.of(
-            "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na primeira.",
+            "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na última; "
+                    + "o total é igual ao valor, que precisa ser de ao menos 1 centavo por parcela.",
             "Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.",
-            "Cada parcela vale no mínimo 1 centavo; se o arredondamento deixar o total abaixo do valor, "
-                    + "a diferença vai na última parcela.",
+            "Cada parcela vale no mínimo 1 centavo; na tabela Price, se o arredondamento deixar o total "
+                    + "abaixo do valor, a diferença vai na última parcela.",
             "A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.",
             "A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda.");
 

@@ -42,12 +42,67 @@ class SimuladorTest {
     }
 
     @Test
-    void semJurosDivideIgualmenteComORestoNaPrimeiraParcela() {
+    void semJurosDivideIgualmenteComORestoNaUltimaParcela() {
         SimulacaoDeCompra simulacao = Simulador.compraParcelada(cliente, faturas, Centavos.de(100), 3, SEM_JUROS);
 
-        assertThat(simulacao.cronograma()).extracting(parcela -> parcela.valor().valor()).containsExactly(34L, 33L, 33L);
+        assertThat(simulacao.cronograma()).extracting(parcela -> parcela.valor().valor()).containsExactly(33L, 33L, 34L);
         assertThat(simulacao.total()).isEqualTo(Centavos.de(100));
         assertThat(simulacao.juros()).isEqualTo(Centavos.ZERO);
+    }
+
+    @Test
+    void semJurosUmCentavoEm24ParcelasEhRecusadoPorqueNaoCabeOPiso() {
+        // 24 parcelas de no mínimo 1 centavo somam 24: com total igual ao valor, 1 centavo não fecha a conta.
+        assertThatThrownBy(() -> Simulador.compraParcelada(cliente, faturas, Centavos.de(1), 24, SEM_JUROS))
+                .isInstanceOf(ValidacaoException.class)
+                .hasMessage("Sem juros, cada parcela vale no mínimo 1 centavo: em 24 parcelas, "
+                        + "o valor deve ser de pelo menos 24 centavos.");
+        assertThatThrownBy(() -> Simulador.compraParcelada(cliente, faturas, Centavos.de(23), 24, SEM_JUROS))
+                .isInstanceOf(ValidacaoException.class);
+    }
+
+    @Test
+    void semJurosNoPisoExatoDaUmCentavoPorParcela() {
+        // 24 centavos em 24x: 24 parcelas de 1. 25 centavos: 23 de 1 e a última de 2.
+        SimulacaoDeCompra noPiso = Simulador.compraParcelada(cliente, faturas, Centavos.de(24), 24, SEM_JUROS);
+        SimulacaoDeCompra umAcima = Simulador.compraParcelada(cliente, faturas, Centavos.de(25), 24, SEM_JUROS);
+
+        assertThat(noPiso.cronograma()).hasSize(24)
+                .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(Centavos.de(1)));
+        assertThat(noPiso.total()).isEqualTo(Centavos.de(24));
+        assertThat(umAcima.cronograma().subList(0, 23))
+                .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(Centavos.de(1)));
+        assertThat(umAcima.cronograma().getLast().valor()).isEqualTo(Centavos.de(2));
+        assertThat(umAcima.total()).isEqualTo(Centavos.de(25));
+        assertThat(umAcima.juros()).isEqualTo(Centavos.ZERO);
+    }
+
+    @Test
+    void semJurosValoresPequenosTemPisoDeUmCentavoETotalIgualAoValor() {
+        // Varredura exaustiva e determinística: valores de 1 a 300 centavos em todos os prazos.
+        for (int parcelas = 1; parcelas <= 24; parcelas++) {
+            for (long valor = 1; valor <= 300; valor++) {
+                long valorDaCompra = valor;
+                int prazo = parcelas;
+                if (valor < parcelas) {
+                    assertThatThrownBy(() -> Simulador.compraParcelada(
+                            cliente, faturas, Centavos.de(valorDaCompra), prazo, SEM_JUROS))
+                            .isInstanceOf(ValidacaoException.class);
+                    continue;
+                }
+                SimulacaoDeCompra simulacao = Simulador.compraParcelada(
+                        cliente, faturas, Centavos.de(valor), parcelas, SEM_JUROS);
+                List<Parcela> cronograma = simulacao.cronograma();
+                Centavos primeira = cronograma.getFirst().valor();
+
+                assertThat(cronograma).hasSize(parcelas)
+                        .allSatisfy(parcela -> assertThat(parcela.valor().valor()).isPositive());
+                assertThat(cronograma.subList(0, parcelas - 1))
+                        .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(primeira));
+                assertThat(cronograma.getLast().valor()).isGreaterThanOrEqualTo(primeira);
+                assertThat(simulacao.total()).isEqualTo(Centavos.de(valor));
+            }
+        }
     }
 
     @Test

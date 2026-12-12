@@ -20,7 +20,9 @@ import java.util.List;
  * Simulações puras sobre a carteira fictícia: recebem o estado, devolvem uma
  * projeção e não guardam nada. Regras fictícias, deste projeto:
  * <ul>
- *   <li>compra com taxa zero: valor dividido igualmente, o resto da divisão na 1ª parcela;</li>
+ *   <li>compra com taxa zero: valor dividido igualmente, o resto da divisão na última parcela,
+ *       e o total igual ao valor; como cada parcela vale no mínimo 1 centavo, o valor precisa ser
+ *       de ao menos 1 centavo por parcela;</li>
  *   <li>compra com taxa: tabela Price, parcelas iguais arredondadas ao centavo (HALF_UP), com piso
  *       de 1 centavo; se o arredondamento deixar o total abaixo do valor, a última parcela
  *       recebe a diferença, então o total nunca fica abaixo do valor;</li>
@@ -41,6 +43,10 @@ public final class Simulador {
             Cliente cliente, List<Fatura> faturas, Centavos valor, int parcelas, TaxaMensal taxa) {
         if (valor.valor() <= 0 || parcelas < 1) {
             throw new IllegalArgumentException("compra exige valor positivo e ao menos uma parcela");
+        }
+        if (taxa.ehZero() && valor.valor() < parcelas) {
+            throw new ValidacaoException("Sem juros, cada parcela vale no mínimo 1 centavo: em " + parcelas
+                    + " parcelas, o valor deve ser de pelo menos " + parcelas + " centavos.");
         }
         Fatura aberta = faturas.stream()
                 .filter(fatura -> fatura.status() == StatusFatura.ABERTA)
@@ -85,12 +91,11 @@ public final class Simulador {
                 disponivel, disponivel.mais(pagamento));
     }
 
+    /** Exige valor de ao menos 1 centavo por parcela, garantido por quem chama. */
     private static List<Long> semJuros(long valor, int parcelas) {
-        long base = valor / parcelas;
-        List<Long> valores = new ArrayList<>();
-        for (int i = 0; i < parcelas; i++) {
-            valores.add(i == 0 ? base + valor % parcelas : base);
-        }
+        long parcela = valor / parcelas;
+        List<Long> valores = new ArrayList<>(Collections.nCopies(parcelas - 1, parcela));
+        valores.add(parcela + valor % parcelas);
         return valores;
     }
 

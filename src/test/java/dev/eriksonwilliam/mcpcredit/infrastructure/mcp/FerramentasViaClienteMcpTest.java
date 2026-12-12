@@ -149,6 +149,18 @@ class FerramentasViaClienteMcpTest {
     }
 
     @Test
+    void compraDeValorPequenoSemJurosRespeitaOPisoOuEhRecusadaComMensagemClara() {
+        assertThat(erro("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 1, "parcelas", 24)))
+                .isEqualTo("Sem juros, cada parcela vale no mínimo 1 centavo: em 24 parcelas, "
+                        + "o valor deve ser de pelo menos 24 centavos.");
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 24, "parcelas", 24)))
+                .containsEntry("totalCentavos", 24)
+                .containsEntry("jurosCentavos", 0);
+    }
+
+    @Test
     void simulacaoComCampoDesconhecidoOuForaDaFaixaEhRecusada() {
         List<String> mensagens = List.of(
                 erro("simular_compra_parcelada",

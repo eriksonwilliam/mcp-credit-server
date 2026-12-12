@@ -30,8 +30,9 @@ class PropriedadesDaSimulacaoTest {
         Carteira carteira = new GeradorDeCarteira().gerar(seed, 5, LocalDate.of(2026, 11, 30));
         for (Cliente cliente : carteira.clientes()) {
             List<Fatura> faturas = carteira.faturasDe(cliente.id());
-            Centavos valor = Centavos.de(1 + sorteio.nextInt(10_000_000));
             int parcelas = 1 + sorteio.nextInt(24);
+            // Sem juros, o valor precisa de ao menos 1 centavo por parcela.
+            Centavos valor = Centavos.de(parcelas + sorteio.nextInt(10_000_000 - parcelas + 1));
             int pontosBase = sorteio.nextInt(1_501);
 
             SimulacaoDeCompra comJuros = Simulador.compraParcelada(cliente, faturas, valor, parcelas,
