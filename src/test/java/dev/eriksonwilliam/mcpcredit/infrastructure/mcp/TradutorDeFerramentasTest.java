@@ -1,0 +1,81 @@
+package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.eriksonwilliam.mcpcredit.domain.NaoEncontradoException;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import java.util.Map;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+class TradutorDeFerramentasTest {
+
+    record Saida(String clienteId, long valorCentavos) {
+    }
+
+    private final TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper());
+
+    @Test
+    void especificacaoDeclaraSomenteLeituraESchemas() {
+        SyncToolSpecification especificacao = tradutor.especificacao(ferramenta(argumentos -> new Saida("CLI-001", 1)));
+
+        var tool = especificacao.tool();
+        assertThat(tool.name()).isEqualTo("teste");
+        assertThat(tool.annotations().readOnlyHint()).isTrue();
+        assertThat(tool.annotations().destructiveHint()).isFalse();
+        assertThat(tool.annotations().idempotentHint()).isTrue();
+        assertThat(tool.annotations().openWorldHint()).isFalse();
+        assertThat(tool.inputSchema()).containsEntry("type", "object");
+        assertThat(tool.outputSchema()).containsKey("properties");
+    }
+
+    @Test
+    void sucessoDevolveConteudoEstruturadoETextoComOMesmoJson() {
+        SyncToolSpecification especificacao = tradutor.especificacao(
+                ferramenta(argumentos -> new Saida(argumentos.texto("clienteId"), 1234)));
+
+        CallToolResult resultado = especificacao.callHandler().apply(null,
+                CallToolRequest.builder().name("teste").arguments(Map.of("clienteId", "CLI-001")).build());
+
+        assertThat(resultado.isError()).isFalse();
+        assertThat(resultado.structuredContent()).isEqualTo(Map.of("clienteId", "CLI-001", "valorCentavos", 1234L));
+        assertThat(texto(resultado)).isEqualTo("{\"clienteId\":\"CLI-001\",\"valorCentavos\":1234}");
+    }
+
+    @Test
+    void erroDeDominioChegaAoAgenteComAMensagemDoDominio() {
+        CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> {
+            throw new NaoEncontradoException("Cliente CLI-404 não encontrado.");
+        }), Map.of());
+
+        assertThat(resultado.isError()).isTrue();
+        assertThat(texto(resultado)).isEqualTo("Cliente CLI-404 não encontrado.");
+        assertThat(resultado.structuredContent()).isNull();
+    }
+
+    @Test
+    void falhaInesperadaNuncaExpoeMensagemInternaNemStackTrace() {
+        CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> {
+            throw new IllegalStateException("senha=hunter2 em dev.eriksonwilliam.Interno",
+                    new RuntimeException("causa com CLI-007 de outro cliente"));
+        }), Map.of());
+
+        assertThat(resultado.isError()).isTrue();
+        assertThat(texto(resultado))
+                .isEqualTo(TradutorDeFerramentas.MENSAGEM_DE_ERRO_INTERNO)
+                .doesNotContain("hunter2", "CLI-007", "Exception", "dev.eriksonwilliam", "at ");
+    }
+
+    private static FerramentaDeConsulta ferramenta(Function<Argumentos, Object> consulta) {
+        return new FerramentaDeConsulta("teste", "Teste", "Ferramenta de teste.",
+                FerramentasDeConsulta.SEM_ARGUMENTOS, Saida.class, consulta);
+    }
+
+    static String texto(CallToolResult resultado) {
+        return ((TextContent) resultado.content().getFirst()).text();
+    }
+}

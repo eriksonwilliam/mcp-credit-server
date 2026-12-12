@@ -2,11 +2,9 @@ package dev.eriksonwilliam.mcpcredit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
-import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,13 +26,8 @@ class McpHandshakeSmokeTest {
 
     @BeforeEach
     void connect() {
-        transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
-                .endpoint("/mcp")
-                .build();
-        client = McpClient.sync(transport)
-                .clientInfo(new McpSchema.Implementation("smoke-test", "0.0.0"))
-                .requestTimeout(Duration.ofSeconds(10))
-                .build();
+        transport = ClienteMcpDeTeste.transporte(port);
+        client = ClienteMcpDeTeste.conectar(transport);
     }
 
     @AfterEach
@@ -61,10 +54,11 @@ class McpHandshakeSmokeTest {
     }
 
     @Test
-    void listasDeFerramentasRecursosEPromptsRespondemVaziasNaFaseZero() {
+    void listasDeFerramentasRecursosEPromptsRespondem() {
         client.initialize();
 
-        assertThat(client.listTools().tools()).isEmpty();
+        // Ferramentas entram na fase 1; recursos e prompts, na fase 3.
+        assertThat(client.listTools().tools()).isNotEmpty();
         assertThat(client.listResources().resources()).isEmpty();
         assertThat(client.listPrompts().prompts()).isEmpty();
     }
