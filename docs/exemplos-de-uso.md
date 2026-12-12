@@ -250,9 +250,9 @@ mês. A taxa nunca passa por número de ponto flutuante.
     "prazoMeses": 12,
     "arredondamento": "Valores em centavos. Parcelas da tabela Price e juros do rotativo são arredondados ao centavo mais próximo, com meio centavo para cima (HALF_UP).",
     "regras": [
-      "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na primeira.",
+      "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na última; o total é igual ao valor, que precisa ser de ao menos 1 centavo por parcela.",
       "Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.",
-      "Cada parcela vale no mínimo 1 centavo; se o arredondamento deixar o total abaixo do valor, a diferença vai na última parcela.",
+      "Cada parcela vale no mínimo 1 centavo; na tabela Price, se o arredondamento deixar o total abaixo do valor, a diferença vai na última parcela.",
       "A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.",
       "A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda."
     ]
@@ -273,15 +273,30 @@ e sai em 3 × 40.000, com `"taxaPadrao": true` nas premissas.
 
 ### 7.2 Valores pequenos: piso de 1 centavo
 
-Na tabela Price, o arredondamento pode dar parcela zero ou total abaixo do
-valor da compra. Por isso cada parcela vale **no mínimo 1 centavo**. Quando o
-total ainda fica abaixo do valor, a diferença vai na **última parcela**. Assim
-o total nunca fica abaixo do valor.
+Cada parcela vale **no mínimo 1 centavo**, com ou sem juros.
+
+**Com juros (tabela Price).** O arredondamento pode dar parcela zero ou total
+abaixo do valor da compra. Quando o total fica abaixo do valor, a diferença vai
+na **última parcela**. Assim o total nunca fica abaixo do valor.
 
 | Chamada | Parcela pela Price | Cronograma devolvido | Total | Juros |
 | --- | --- | --- | --- | --- |
 | 1 centavo em 24× a 1.500 pb | 0,155, arredondada para 0 | 24 × 1 | 24 | 23 |
 | 100 centavos em 3× a 1 pb | 33,34, arredondada para 33 | 33 + 33 + 34 | 100 | 0 |
+
+**Sem juros.** O valor é dividido igualmente e o resto da divisão vai na
+**última parcela**. O total é sempre igual ao valor. Por isso o valor precisa
+ser de ao menos 1 centavo por parcela; abaixo disso, a simulação é recusada.
+
+| Chamada | Cronograma devolvido | Total | Juros |
+| --- | --- | --- | --- |
+| 100 centavos em 3× | 33 + 33 + 34 | 100 | 0 |
+| 24 centavos em 24× | 24 × 1 | 24 | 0 |
+| 25 centavos em 24× | 23 × 1 + 2 | 25 | 0 |
+| 1 centavo em 24× | recusada com `isError: true` | — | — |
+
+A recusa de 1 centavo em 24× responde:
+`Sem juros, cada parcela vale no mínimo 1 centavo: em 24 parcelas, o valor deve ser de pelo menos 24 centavos.`
 
 ### 7.3 Limite exato e acima do limite
 
@@ -355,6 +370,7 @@ CLI-007 e o CLI-015.
 | `simular_pagamento_fatura` no CLI-001 | `Não há fatura fechada a pagar para o cliente CLI-001.` |
 | `simular_pagamento_fatura` no CLI-014 | `A fatura fechada do cliente CLI-014 não tem valor a pagar.` |
 | `simular_compra_parcelada` com `"valorCentavos": 0` | o SDK barra pelo schema (mínimo 1) |
+| `simular_compra_parcelada` sem juros com 1 centavo em 24 parcelas | `Sem juros, cada parcela vale no mínimo 1 centavo: em 24 parcelas, o valor deve ser de pelo menos 24 centavos.` |
 | `simular_compra_parcelada` com um campo `"cupom"` | o SDK barra pelo schema (campo não permitido) |
 
 Se a validação do SDK não estiver ativa, o servidor recusa o campo desconhecido
