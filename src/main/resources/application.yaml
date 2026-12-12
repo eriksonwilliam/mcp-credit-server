@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: mcp-credit-server
+  ai:
+    mcp:
+      server:
+        name: mcp-credit-server
+        version: 0.1.0
+        type: SYNC
+        protocol: STREAMABLE
+        # As três capacidades ficam anunciadas desde a fase 0, mesmo vazias,
+        # para que o contrato com o cliente não mude quando entrarem as fases 1 e 3.
+        capabilities:
+          tool: true
+          resource: true
+          prompt: true
+        streamable-http:
+          mcp-endpoint: /mcp
+
+server:
+  # Só loopback: o endpoint MCP HTTP não tem autenticação nesta fase.
+  address: 127.0.0.1
+  port: 8080
