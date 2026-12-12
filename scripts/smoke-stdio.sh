@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Fumaça do perfil stdio: sobe o jar empacotado como processo filho, faz o
+# handshake MCP pelo stdin/stdout e confere que tools/list, resources/list e
+# prompts/list respondem. Uso: scripts/smoke-stdio.sh [caminho-do-jar]
+set -euo pipefail
+
+jar="${1:-$(ls target/mcp-credit-server-*.jar | grep -v '\.original$' | head -n 1)}"
+timeout_seconds="${SMOKE_TIMEOUT_SECONDS:-60}"
+
+coproc SERVER { exec java -jar "$jar" --spring.profiles.active=stdio; }
+trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+send() { printf '%s\n' "$1" >&"${SERVER[1]}"; }
+
+# Lê linhas do stdout do servidor até achar a resposta do id pedido.
+# Qualquer linha que não seja JSON-RPC é falha: no stdio o stdout é só protocolo.
+await_response() {
+    local id="$1" line
+    while IFS= read -r -t "$timeout_seconds" line <&"${SERVER[0]}"; do
+        if [[ "$line" != \{*\"jsonrpc\":\"2.0\"* ]]; then
+            echo "FALHA: saída que não é JSON-RPC no stdout: $line" >&2
+            exit 1
+        fi
+        if [[ "$line" == *\"id\":$id[,\}]* ]]; then
+            printf '%s\n' "$line"
+            return 0
+        fi
+    done
+    echo "FALHA: sem resposta para id $id em ${timeout_seconds}s" >&2
+    exit 1
+}
+
+expect() {
+    local description="$1" response="$2" pattern="$3"
+    if [[ "$response" == *"$pattern"* ]]; then
+        echo "ok   $description"
+    else
+        echo "FALHA $description: esperado '$pattern' em $response" >&2
+        exit 1
+    fi
+}
+
+send '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke-stdio","version":"0.0.0"}}}'
+initialize="$(await_response 1)"
+expect "initialize identifica o servidor" "$initialize" '"name":"mcp-credit-server"'
+expect "initialize anuncia tools" "$initialize" '"tools":{'
+expect "initialize anuncia resources" "$initialize" '"resources":{'
+expect "initialize anuncia prompts" "$initialize" '"prompts":{'
+
+send '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+
+send '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+expect "tools/list vazia" "$(await_response 2)" '"tools":[]'
+
+send '{"jsonrpc":"2.0","id":3,"method":"resources/list"}'
+expect "resources/list vazia" "$(await_response 3)" '"resources":[]'
+
+send '{"jsonrpc":"2.0","id":4,"method":"prompts/list"}'
+expect "prompts/list vazia" "$(await_response 4)" '"prompts":[]'
+
+echo "fumaça stdio: ok"
