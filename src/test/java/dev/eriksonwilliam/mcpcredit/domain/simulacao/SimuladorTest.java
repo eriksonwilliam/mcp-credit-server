@@ -75,6 +75,65 @@ class SimuladorTest {
     }
 
     @Test
+    void valorMinimoNoPrazoETaxaMaximosTemPisoDeUmCentavoPorParcela() {
+        // 1 centavo em 24x a 15%: Price dá 0,155 → 0. Com o piso, 24 parcelas de 1.
+        SimulacaoDeCompra simulacao = Simulador.compraParcelada(
+                cliente, faturas, Centavos.de(1), 24, new TaxaMensal(1_500));
+
+        assertThat(simulacao.cronograma()).hasSize(24)
+                .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(Centavos.de(1)));
+        assertThat(simulacao.total()).isEqualTo(Centavos.de(24));
+        assertThat(simulacao.juros()).isEqualTo(Centavos.de(23));
+    }
+
+    @Test
+    void valorPequenoComTaxaMinimaTemPisoDeUmCentavoPorParcela() {
+        // 10 centavos em 24x a 1 ponto-base: Price dá 0,417 → 0. Com o piso, 24 parcelas de 1.
+        SimulacaoDeCompra simulacao = Simulador.compraParcelada(
+                cliente, faturas, Centavos.de(10), 24, new TaxaMensal(1));
+
+        assertThat(simulacao.cronograma())
+                .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(Centavos.de(1)));
+        assertThat(simulacao.total()).isEqualTo(Centavos.de(24));
+        assertThat(simulacao.juros()).isEqualTo(Centavos.de(14));
+    }
+
+    @Test
+    void arredondamentoParaBaixoEhCompensadoNaUltimaParcela() {
+        // 100 centavos em 3x a 1 ponto-base: Price dá 33,34 → 33, e 3 × 33 = 99 ficaria abaixo
+        // do valor. A última parcela recebe a diferença: 33 + 33 + 34 = 100.
+        SimulacaoDeCompra simulacao = Simulador.compraParcelada(
+                cliente, faturas, Centavos.de(100), 3, new TaxaMensal(1));
+
+        assertThat(simulacao.cronograma()).extracting(parcela -> parcela.valor().valor()).containsExactly(33L, 33L, 34L);
+        assertThat(simulacao.total()).isEqualTo(Centavos.de(100));
+        assertThat(simulacao.juros()).isEqualTo(Centavos.ZERO);
+    }
+
+    @Test
+    void valoresPequenosNuncaGeramParcelaZeroNemTotalAbaixoDoValor() {
+        // Varredura exaustiva e determinística da borda: valores de 1 a 300 centavos,
+        // todos os prazos e taxas mínima, intermediária e máxima.
+        for (int pontosBase : new int[] {1, 50, 1_500}) {
+            for (int parcelas = 1; parcelas <= 24; parcelas++) {
+                for (long valor = 1; valor <= 300; valor++) {
+                    SimulacaoDeCompra simulacao = Simulador.compraParcelada(
+                            cliente, faturas, Centavos.de(valor), parcelas, new TaxaMensal(pontosBase));
+                    List<Parcela> cronograma = simulacao.cronograma();
+                    Centavos primeira = cronograma.getFirst().valor();
+
+                    assertThat(cronograma).hasSize(parcelas)
+                            .allSatisfy(parcela -> assertThat(parcela.valor().valor()).isPositive());
+                    assertThat(cronograma.subList(0, parcelas - 1))
+                            .allSatisfy(parcela -> assertThat(parcela.valor()).isEqualTo(primeira));
+                    assertThat(cronograma.getLast().valor()).isGreaterThanOrEqualTo(primeira);
+                    assertThat(simulacao.total()).isGreaterThanOrEqualTo(Centavos.de(valor));
+                }
+            }
+        }
+    }
+
+    @Test
     void parcelaUnicaComJurosCobraUmMesDeJuros() {
         // Price com n = 1: PV · (1 + i). 10.000 a 1,99% → 10.199.
         SimulacaoDeCompra simulacao = Simulador.compraParcelada(

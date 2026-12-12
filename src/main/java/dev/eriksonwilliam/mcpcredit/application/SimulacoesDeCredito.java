@@ -35,6 +35,8 @@ public final class SimulacoesDeCredito {
     private static final List<String> REGRAS_DA_COMPRA = List.of(
             "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na primeira.",
             "Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.",
+            "Cada parcela vale no mínimo 1 centavo; se o arredondamento deixar o total abaixo do valor, "
+                    + "a diferença vai na última parcela.",
             "A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.",
             "A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda.");
 

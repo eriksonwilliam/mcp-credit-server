@@ -135,6 +135,20 @@ class FerramentasViaClienteMcpTest {
     }
 
     @Test
+    void compraDeValorPequenoComJurosNaoViraErroInterno() {
+        // Reproduções do erro corrigido: antes, as três respondiam com a mensagem de erro interno.
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 1, "parcelas", 24, "taxaMensalPontosBase", 1_500)))
+                .containsEntry("totalCentavos", 24);
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 10, "parcelas", 24, "taxaMensalPontosBase", 1)))
+                .containsEntry("totalCentavos", 24);
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 100, "parcelas", 3, "taxaMensalPontosBase", 1)))
+                .containsEntry("totalCentavos", 100);
+    }
+
+    @Test
     void simulacaoComCampoDesconhecidoOuForaDaFaixaEhRecusada() {
         List<String> mensagens = List.of(
                 erro("simular_compra_parcelada",

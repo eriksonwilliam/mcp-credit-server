@@ -21,7 +21,9 @@ import java.util.List;
  * projeção e não guardam nada. Regras fictícias, deste projeto:
  * <ul>
  *   <li>compra com taxa zero: valor dividido igualmente, o resto da divisão na 1ª parcela;</li>
- *   <li>compra com taxa: tabela Price, parcelas iguais arredondadas ao centavo (HALF_UP);</li>
+ *   <li>compra com taxa: tabela Price, parcelas iguais arredondadas ao centavo (HALF_UP), com piso
+ *       de 1 centavo; se o arredondamento deixar o total abaixo do valor, a última parcela
+ *       recebe a diferença, então o total nunca fica abaixo do valor;</li>
  *   <li>a 1ª parcela cai na fatura aberta e as demais nas competências seguintes;</li>
  *   <li>a compra consome do limite o valor total à vista;</li>
  *   <li>o pagamento libera limite no valor pago; o saldo não pago vai para o
@@ -92,15 +94,24 @@ public final class Simulador {
         return valores;
     }
 
-    /** Parcela = PV · i · (1+i)^n / ((1+i)^n − 1). */
+    /**
+     * Parcela = PV · i · (1+i)^n / ((1+i)^n − 1), arredondada ao centavo.
+     *
+     * <p>Com valor pequeno ou taxa baixa, o arredondamento pode dar parcela zero
+     * (1 centavo em 24×) ou total abaixo do valor (100 centavos em 3× a 1 ponto-base
+     * dá 33 + 33 + 33). Daí o piso de 1 centavo e o ajuste na última parcela.
+     */
     private static List<Long> price(long valor, int parcelas, TaxaMensal taxa) {
         BigDecimal i = taxa.fracao();
         BigDecimal fator = BigDecimal.ONE.add(i).pow(parcelas, PRECISAO);
-        long parcela = BigDecimal.valueOf(valor)
+        long parcela = Math.max(1, BigDecimal.valueOf(valor)
                 .multiply(i).multiply(fator)
                 .divide(fator.subtract(BigDecimal.ONE), PRECISAO)
                 .setScale(0, RoundingMode.HALF_UP)
-                .longValueExact();
-        return Collections.nCopies(parcelas, parcela);
+                .longValueExact());
+        long ultima = Math.max(parcela, valor - parcela * (parcelas - 1));
+        List<Long> valores = new ArrayList<>(Collections.nCopies(parcelas - 1, parcela));
+        valores.add(ultima);
+        return valores;
     }
 }
