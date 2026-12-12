@@ -51,7 +51,8 @@ send '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 tools="$(await_response 2)"
-for tool in listar_clientes consultar_limite consultar_fatura extrato_recente resumo_carteira; do
+for tool in listar_clientes consultar_limite consultar_fatura extrato_recente resumo_carteira \
+    simular_compra_parcelada simular_pagamento_fatura; do
     expect "tools/list traz $tool" "$tools" "\"name\":\"$tool\""
 done
 
@@ -68,5 +69,11 @@ expect "consultar_limite traz o cliente pedido" "$limite" '"clienteId":"CLI-001"
 
 send '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"consultar_limite","arguments":{"clienteId":"CLI-999"}}}'
 expect "cliente inexistente vira erro de ferramenta" "$(await_response 6)" '"isError":true'
+
+send '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"simular_compra_parcelada","arguments":{"clienteId":"CLI-002","valorCentavos":120000,"parcelas":3}}}'
+simulacao="$(await_response 7)"
+expect "simulação responde sem erro" "$simulacao" '"isError":false'
+expect "simulação se declara simulação" "$simulacao" '"natureza":"SIMULACAO"'
+expect "simulação traz premissas fictícias" "$simulacao" '"ficticias":true'
 
 echo "fumaça stdio: ok"
