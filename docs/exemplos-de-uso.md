@@ -252,6 +252,7 @@ mês. A taxa nunca passa por número de ponto flutuante.
     "regras": [
       "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na primeira.",
       "Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.",
+      "Cada parcela vale no mínimo 1 centavo; se o arredondamento deixar o total abaixo do valor, a diferença vai na última parcela.",
       "A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.",
       "A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda."
     ]
@@ -270,7 +271,19 @@ para 11.340. São 12 × 11.340 = 136.080, com 16.080 de juros.
 Sem `taxaMensalPontosBase`, a mesma compra em 3 vezes usa a taxa padrão de 0
 e sai em 3 × 40.000, com `"taxaPadrao": true` nas premissas.
 
-### 7.2 Limite exato e acima do limite
+### 7.2 Valores pequenos: piso de 1 centavo
+
+Na tabela Price, o arredondamento pode dar parcela zero ou total abaixo do
+valor da compra. Por isso cada parcela vale **no mínimo 1 centavo**. Quando o
+total ainda fica abaixo do valor, a diferença vai na **última parcela**. Assim
+o total nunca fica abaixo do valor.
+
+| Chamada | Parcela pela Price | Cronograma devolvido | Total | Juros |
+| --- | --- | --- | --- | --- |
+| 1 centavo em 24× a 1.500 pb | 0,155, arredondada para 0 | 24 × 1 | 24 | 23 |
+| 100 centavos em 3× a 1 pb | 33,34, arredondada para 33 | 33 + 33 + 34 | 100 | 0 |
+
+### 7.3 Limite exato e acima do limite
 
 O CLI-002 tem 201.399 centavos disponíveis.
 
@@ -282,7 +295,7 @@ O CLI-002 tem 201.399 centavos disponíveis.
 Quando a compra não cabe, o limite projetado não muda e o excedente diz quanto
 falta.
 
-### 7.3 Pagamento parcial e rotativo
+### 7.4 Pagamento parcial e rotativo
 
 > **Pessoa:** E se o CLI-002 pagar só R$ 50,00 da fatura?
 
@@ -334,7 +347,7 @@ Pagando o total (`"valorPagamentoCentavos": 10203`), a fatura fica
 Na massa padrão, os clientes com fatura fechada a pagar são o CLI-002, o
 CLI-007 e o CLI-015.
 
-### 7.4 Erros das simulações
+### 7.5 Erros das simulações
 
 | Chamada | Resposta (`isError: true`) |
 | --- | --- |
