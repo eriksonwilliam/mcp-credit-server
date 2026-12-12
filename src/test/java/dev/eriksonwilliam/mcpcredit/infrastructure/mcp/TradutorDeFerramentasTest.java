@@ -69,6 +69,18 @@ class TradutorDeFerramentasTest {
     }
 
     @Test
+    void ferramentaRealListaOsCamposDoProprioSchemaAoRecusarUmCampoDesconhecido() {
+        FerramentaDeConsulta compra = FerramentasDeSimulacao.todas(null).getFirst();
+
+        CallToolResult resultado = tradutor.executar(compra,
+                Map.of("clienteId", "CLI-002", "valorCentavos", 100, "parcelas", 3, "cupom", "segredo"));
+
+        assertThat(resultado.isError()).isTrue();
+        assertThat(texto(resultado)).isEqualTo(
+                "Há argumentos não reconhecidos. Aceitos: clienteId, parcelas, taxaMensalPontosBase, valorCentavos.");
+    }
+
+    @Test
     void falhaInesperadaNuncaExpoeMensagemInternaNemStackTrace() {
         CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> {
             throw new IllegalStateException("senha=hunter2 em dev.eriksonwilliam.Interno",
