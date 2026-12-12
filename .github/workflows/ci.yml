@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Java 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # verify = compila, roda os testes (incluindo o handshake MCP via
+      # Streamable HTTP), empacota e aplica o gate de cobertura do JaCoCo.
+      - name: Build, testes e gate de cobertura
+        run: ./mvnw -B -ntp verify
+
+      - name: Fumaça do transporte stdio
+        run: scripts/smoke-stdio.sh
