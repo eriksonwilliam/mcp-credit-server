@@ -2,7 +2,7 @@
 
 Servidor [MCP](https://modelcontextprotocol.io) em Java (Spring Boot + Spring AI) que expõe um domínio de **crédito fictício** para agentes de IA — somente leitura e simulação, sem nenhuma movimentação real.
 
-> **Status:** fase 0 — esqueleto executável, handshake MCP testado e ADR-000. Ainda não há ferramentas de negócio, banco nem dados; elas entram a partir da fase 1.
+> **Status:** fase 1 — domínio fictício de crédito rotativo e cinco ferramentas somente leitura. Sem banco e sem dado real; simulação entra na fase 2.
 
 ## Por que existe
 
@@ -26,7 +26,7 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 | MCP Java SDK | 2.2.0 |
 | Build | Maven 3.9.16 via wrapper |
 
-Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes no [ADR-000](docs/adr/000-stack-e-transporte.md).
+Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes no [ADR-000](docs/adr/000-stack-e-transporte.md) e no [ADR-001](docs/adr/001-borda-mcp-e-erros.md).
 
 ## Como rodar
 
@@ -48,7 +48,27 @@ No Windows, use `mvnw.cmd` no lugar de `./mvnw`.
   java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=stdio
   ```
 
-Nesta fase o servidor responde ao `initialize` e anuncia as capacidades `tools`, `resources` e `prompts`, com as três listas vazias. O endpoint HTTP não tem autenticação e escuta só em `127.0.0.1`; não exponha em rede.
+O servidor anuncia as capacidades `tools`, `resources` e `prompts`. Recursos e prompts ainda estão vazios (fase 3).
+
+## Ferramentas
+
+| Ferramenta | Para quê |
+| --- | --- |
+| `listar_clientes` | descobrir os clientes sintéticos e seus IDs |
+| `consultar_limite` | limite total, utilizado e disponível de um cliente |
+| `consultar_fatura` | fatura de uma competência, ou a mais recente já fechada |
+| `extrato_recente` | últimos lançamentos (compras e pagamentos) |
+| `resumo_carteira` | consolidado da carteira e faturas por status |
+
+Todas são somente leitura e se declaram assim (`readOnlyHint: true`). Valores em centavos, datas em ISO-8601. Perguntas, chamadas e respostas reais em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md).
+
+### Massa fictícia
+
+20 clientes ("Cliente Sintético 001" a "020", IDs `CLI-001` a `CLI-020`), gerados com seed fixa e ancorados numa data de referência fixa (`2026-11-30`): a mesma configuração produz sempre a mesma carteira, em qualquer máquina e em qualquer dia. Ajustável em `mcp-credit.carteira` no `application.yaml`. As regras do ciclo (fechamento 7 dias antes do vencimento, pagamento integral no vencimento) são **convenções fictícias** deste projeto, descritas em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md#convenções-fictícias-do-domínio).
+
+### Segurança do endpoint HTTP
+
+O endpoint escuta só em `127.0.0.1` e valida os cabeçalhos com o validador oficial do SDK MCP: `Host` fora de `mcp-credit.http.hosts-permitidos` recebe 421 (proteção contra DNS rebinding) e `Origin` presente e fora de `mcp-credit.http.origens-permitidas` recebe 403. Não há autenticação até a fase 4; não exponha em rede.
 
 ### Fumaça do stdio
 
