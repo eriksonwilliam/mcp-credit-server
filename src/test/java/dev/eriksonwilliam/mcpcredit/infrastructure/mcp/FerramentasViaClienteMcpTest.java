@@ -1,0 +1,246 @@
+package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.eriksonwilliam.mcpcredit.ClienteMcpDeTeste;
+import dev.eriksonwilliam.mcpcredit.application.CarteiraConsulta;
+import dev.eriksonwilliam.mcpcredit.domain.Carteira;
+import dev.eriksonwilliam.mcpcredit.domain.Cliente;
+import dev.eriksonwilliam.mcpcredit.domain.GeradorDeCarteira;
+import dev.eriksonwilliam.mcpcredit.infrastructure.carteira.PropriedadesDaCarteira;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.TextContent;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+
+/**
+ * As cinco ferramentas exercitadas como um agente faria: pelo cliente MCP
+ * oficial, contra o servidor real em porta aleatória.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class FerramentasViaClienteMcpTest {
+
+    private static final List<String> FERRAMENTAS =
+            List.of("listar_clientes", "consultar_limite", "consultar_fatura", "extrato_recente", "resumo_carteira");
+    private static final Pattern ID_DE_CLIENTE = Pattern.compile("CLI-\\d{3}");
+
+    @LocalServerPort
+    private int porta;
+
+    @Autowired
+    private CarteiraConsulta carteira;
+
+    @Autowired
+    private PropriedadesDaCarteira propriedades;
+
+    private McpSyncClient cliente;
+
+    @BeforeEach
+    void conectar() {
+        cliente = ClienteMcpDeTeste.conectar(ClienteMcpDeTeste.transporte(porta));
+        cliente.initialize();
+    }
+
+    @AfterEach
+    void desconectar() {
+        cliente.closeGracefully();
+    }
+
+    @Test
+    void registraAsCincoFerramentasSomenteLeituraComSchemas() {
+        List<Tool> tools = cliente.listTools().tools();
+
+        assertThat(tools).extracting(Tool::name).containsExactlyInAnyOrderElementsOf(FERRAMENTAS);
+        assertThat(tools).allSatisfy(tool -> {
+            assertThat(tool.description()).contains("Somente leitura");
+            assertThat(tool.annotations().readOnlyHint()).isTrue();
+            assertThat(tool.annotations().destructiveHint()).isFalse();
+            assertThat(tool.inputSchema())
+                    .containsEntry("type", "object")
+                    .containsEntry("additionalProperties", false);
+            assertThat(tool.outputSchema()).containsEntry("type", "object").containsKey("properties");
+        });
+        assertThat(porNome(tools, "extrato_recente").inputSchema()).containsEntry("required", List.of("clienteId"));
+        Object propriedadesDaFatura = porNome(tools, "consultar_fatura").inputSchema().get("properties");
+        List<Object> chaves = List.copyOf(((Map<?, ?>) propriedadesDaFatura).keySet());
+        assertThat(chaves).containsExactlyInAnyOrder("clienteId", "competencia");
+    }
+
+    @Test
+    void listarClientesTrazAMassaSintetica() {
+        Map<String, Object> resposta = sucesso("listar_clientes", Map.of());
+
+        assertThat(resposta).containsEntry("quantidade", 20);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> clientes = (List<Map<String, Object>>) resposta.get("clientes");
+        assertThat(clientes).hasSize(20);
+        assertThat(clientes.getFirst())
+                .containsEntry("clienteId", "CLI-001")
+                .containsEntry("nome", "Cliente Sintético 001");
+    }
+
+    @Test
+    void consultasPorClienteRespondemComOsDadosDaCarteira() {
+        Cliente primeiro = carteira.clientes().getFirst();
+
+        assertThat(sucesso("consultar_limite", Map.of("clienteId", "CLI-001")))
+                .containsEntry("clienteId", "CLI-001")
+                .containsEntry("limiteTotalCentavos", (int) primeiro.limiteTotal().valor())
+                .containsKeys("utilizadoCentavos", "disponivelCentavos", "utilizacaoPercentual");
+        assertThat(sucesso("consultar_fatura", Map.of("clienteId", "CLI-001")))
+                .containsEntry("clienteId", "CLI-001")
+                .containsKeys("competencia", "status", "fechamento", "vencimento", "totalCentavos", "compras");
+        assertThat((List<?>) sucesso("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", 3))
+                .get("transacoes")).hasSizeLessThanOrEqualTo(3);
+        assertThat(sucesso("resumo_carteira", Map.of()))
+                .containsEntry("quantidadeClientes", 20)
+                .containsEntry("dataReferencia", "2026-11-30");
+    }
+
+    @Test
+    void clienteInexistenteRespondeComErroUtilQueSoMencionaOIdInformado() {
+        String mensagem = erro("consultar_limite", Map.of("clienteId", "CLI-999"));
+
+        assertThat(mensagem).isEqualTo(
+                "Cliente CLI-999 não encontrado. Use listar_clientes para ver os clientes disponíveis.");
+        assertThat(idsMencionados(mensagem)).containsExactly("CLI-999");
+        assertSemDetalheInterno(mensagem);
+    }
+
+    @Test
+    void entradaForaDoSchemaEhBarradaSemEcoarOValorNemStackTrace() {
+        List<String> mensagens = List.of(
+                erro("consultar_limite", Map.of("clienteId", "CLI-1; segredo")),
+                erro("consultar_limite", Map.of()),
+                erro("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", 999)),
+                erro("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", "segredo")),
+                erro("consultar_fatura", Map.of("clienteId", "CLI-001", "competencia", "segredo")),
+                erro("listar_clientes", Map.of("extra", true)));
+
+        assertThat(mensagens).allSatisfy(mensagem -> {
+            assertThat(mensagem).doesNotContain("segredo", "999");
+            assertSemDetalheInterno(mensagem);
+        });
+    }
+
+    @Test
+    void erroDeDominioPassaPeloSchemaEChegaComAMensagemDoDominio() {
+        // Formato válido para o schema, mês impossível: quem barra é o domínio.
+        String mensagem = erro("consultar_fatura", Map.of("clienteId", "CLI-001", "competencia", "2026-13"));
+
+        assertThat(mensagem).isEqualTo("competencia deve seguir o formato AAAA-MM, por exemplo 2026-11.");
+        assertThat(erro("consultar_fatura", Map.of("clienteId", "CLI-001", "competencia", "2019-01")))
+                .isEqualTo("Não há fatura para a competência informada no cliente CLI-001.");
+    }
+
+    @Test
+    void portaDaCarteiraSoTemConsultas() {
+        // Se alguém acrescentar uma operação de escrita à porta, este teste cai.
+        List<String> metodos = Arrays.stream(CarteiraConsulta.class.getDeclaredMethods())
+                .map(Method::getName).sorted().toList();
+
+        assertThat(metodos).containsExactly("cliente", "clientes", "dataReferencia", "faturas", "transacoes");
+    }
+
+    @Test
+    void nenhumaFerramentaAlteraACarteira() {
+        Carteira antes = foto();
+        assertThat(antes).as("estado inicial é a massa gerada pela seed configurada").isEqualTo(
+                new GeradorDeCarteira().gerar(propriedades.seed(), propriedades.quantidadeDeClientes(),
+                        propriedades.dataReferencia()));
+
+        List<Object> primeiraRodada = chamarTodasAsFerramentas();
+        List<Object> segundaRodada = chamarTodasAsFerramentas();
+        Carteira depois = foto();
+
+        assertThat(depois).isEqualTo(antes);
+        assertThat(segundaRodada).as("mesma chamada, mesma resposta").isEqualTo(primeiraRodada);
+    }
+
+    /** Todas as ferramentas, para todos os clientes, com entradas válidas e inválidas. */
+    private List<Object> chamarTodasAsFerramentas() {
+        List<Object> respostas = new ArrayList<>();
+        respostas.add(chamar("listar_clientes", Map.of()).structuredContent());
+        respostas.add(chamar("resumo_carteira", Map.of()).structuredContent());
+        for (Cliente cadastrado : carteira.clientes()) {
+            String id = cadastrado.id().valor();
+            respostas.add(chamar("consultar_limite", Map.of("clienteId", id)).structuredContent());
+            respostas.add(chamar("consultar_fatura", Map.of("clienteId", id)).structuredContent());
+            for (var fatura : carteira.faturas(cadastrado.id())) {
+                respostas.add(chamar("consultar_fatura",
+                        Map.of("clienteId", id, "competencia", fatura.competencia().toString())).structuredContent());
+            }
+            respostas.add(chamar("extrato_recente", Map.of("clienteId", id, "quantidade", 50)).structuredContent());
+        }
+        respostas.add(texto(chamar("consultar_limite", Map.of("clienteId", "CLI-999"))));
+        respostas.add(texto(chamar("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", 0))));
+        respostas.add(texto(chamar("consultar_fatura", Map.of("clienteId", "CLI-001", "competencia", "2026-13"))));
+        return respostas;
+    }
+
+    private Carteira foto() {
+        List<Cliente> clientes = carteira.clientes();
+        return new Carteira(carteira.dataReferencia(), clientes,
+                clientes.stream().collect(Collectors.toMap(Cliente::id, c -> carteira.faturas(c.id()),
+                        (a, b) -> a, LinkedHashMap::new)),
+                clientes.stream().collect(Collectors.toMap(Cliente::id, c -> carteira.transacoes(c.id()),
+                        (a, b) -> a, LinkedHashMap::new)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> sucesso(String ferramenta, Map<String, Object> argumentos) {
+        CallToolResult resultado = chamar(ferramenta, argumentos);
+        assertThat(resultado.isError()).as(texto(resultado)).isFalse();
+        return (Map<String, Object>) resultado.structuredContent();
+    }
+
+    private String erro(String ferramenta, Map<String, Object> argumentos) {
+        CallToolResult resultado = chamar(ferramenta, argumentos);
+        assertThat(resultado.isError()).isTrue();
+        assertThat(resultado.structuredContent()).isNull();
+        return texto(resultado);
+    }
+
+    private CallToolResult chamar(String ferramenta, Map<String, Object> argumentos) {
+        return cliente.callTool(CallToolRequest.builder().name(ferramenta).arguments(argumentos).build());
+    }
+
+    private static String texto(CallToolResult resultado) {
+        return ((TextContent) resultado.content().getFirst()).text();
+    }
+
+    private static Tool porNome(List<Tool> tools, String nome) {
+        return tools.stream().filter(tool -> tool.name().equals(nome)).findFirst().orElseThrow();
+    }
+
+    private static List<String> idsMencionados(String mensagem) {
+        List<String> ids = new ArrayList<>();
+        Matcher matcher = ID_DE_CLIENTE.matcher(mensagem);
+        while (matcher.find()) {
+            ids.add(matcher.group());
+        }
+        return ids;
+    }
+
+    private static void assertSemDetalheInterno(String mensagem) {
+        assertThat(mensagem)
+                .doesNotContain("Exception", "\tat ", "java.", "dev.eriksonwilliam", "Cliente Sintético", "Centavos")
+                .doesNotContainPattern("[A-Za-z]+\\.java:\\d+");
+    }
+}

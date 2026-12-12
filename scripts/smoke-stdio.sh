@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fumaça do perfil stdio: sobe o jar empacotado como processo filho, faz o
-# handshake MCP pelo stdin/stdout e confere que tools/list, resources/list e
-# prompts/list respondem. Uso: scripts/smoke-stdio.sh [caminho-do-jar]
+# handshake MCP pelo stdin/stdout, confere as listagens das três capacidades
+# e faz uma chamada de ferramenta de verdade. Uso: scripts/smoke-stdio.sh [caminho-do-jar]
 set -euo pipefail
 
 jar="${1:-$(ls target/mcp-credit-server-*.jar | grep -v '\.original$' | head -n 1)}"
@@ -50,12 +50,23 @@ expect "initialize anuncia prompts" "$initialize" '"prompts":{'
 send '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 
 send '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
-expect "tools/list vazia" "$(await_response 2)" '"tools":[]'
+tools="$(await_response 2)"
+for tool in listar_clientes consultar_limite consultar_fatura extrato_recente resumo_carteira; do
+    expect "tools/list traz $tool" "$tools" "\"name\":\"$tool\""
+done
 
 send '{"jsonrpc":"2.0","id":3,"method":"resources/list"}'
 expect "resources/list vazia" "$(await_response 3)" '"resources":[]'
 
 send '{"jsonrpc":"2.0","id":4,"method":"prompts/list"}'
 expect "prompts/list vazia" "$(await_response 4)" '"prompts":[]'
+
+send '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"consultar_limite","arguments":{"clienteId":"CLI-001"}}}'
+limite="$(await_response 5)"
+expect "consultar_limite responde sem erro" "$limite" '"isError":false'
+expect "consultar_limite traz o cliente pedido" "$limite" '"clienteId":"CLI-001"'
+
+send '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"consultar_limite","arguments":{"clienteId":"CLI-999"}}}'
+expect "cliente inexistente vira erro de ferramenta" "$(await_response 6)" '"isError":true'
 
 echo "fumaça stdio: ok"
