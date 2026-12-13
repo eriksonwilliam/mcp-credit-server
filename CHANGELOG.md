@@ -43,7 +43,7 @@ Primeira versão estável: um servidor MCP sobre crédito fictício que só cons
 
 ### Como reproduzir
 
-A release traz o jar e o `SHA256SUMS`, gerados pela CI a partir da tag com o gate aplicado. O build é reproduzível: as entradas do jar usam a data fixa de `project.build.outputTimestamp`.
+A release traz o jar e o `SHA256SUMS`, gerados pela CI a partir da tag com o gate aplicado. O build é reproduzível: as entradas do jar usam a data fixa de `project.build.outputTimestamp`, e o Maven roda em UTC (`.mvn/jvm.config`). Sem isso, o Windows gravava a data com o fuso local. O mesmo commit gerou o mesmo SHA-256 no Windows, em contêineres Linux com Temurin 25.0.5 e 25.0.5.1 e na CI.
 
 ```bash
 git clone https://github.com/eriksonwilliam/mcp-credit-server.git
