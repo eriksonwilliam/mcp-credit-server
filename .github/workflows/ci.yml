@@ -26,6 +26,9 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Links internos da documentação
+        run: python3 scripts/verificar-links.py
+
       # verify = compila, roda os testes (unitários, contrato, integração via
       # cliente MCP, sabotagem e privacidade), empacota e aplica o gate do JaCoCo.
       - name: Build, testes e gate de cobertura
@@ -46,6 +49,13 @@ jobs:
           name: relatorio-de-cobertura
           path: target/site/jacoco/
           retention-days: 30
+
+      # Com o build reproduzível, este SHA-256 é o mesmo de qualquer build do
+      # mesmo commit; a release publica o seu no SHA256SUMS.
+      - name: SHA-256 do jar
+        run: |
+          echo "## Jar" >> "$GITHUB_STEP_SUMMARY"
+          (cd target && sha256sum mcp-credit-server-*.jar | grep -v original) | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fumaça do transporte stdio
         run: scripts/smoke-stdio.sh
