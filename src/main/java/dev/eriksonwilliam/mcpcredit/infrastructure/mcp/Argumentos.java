@@ -12,6 +12,9 @@ import java.util.TreeSet;
  */
 public final class Argumentos {
 
+    /** Nenhum texto do contrato passa disto; o schema declara o mesmo {@code maxLength}. */
+    public static final int TAMANHO_MAXIMO_DE_TEXTO = 64;
+
     private final Map<String, Object> valores;
 
     /**
@@ -30,10 +33,14 @@ public final class Argumentos {
     /** Texto opcional: ausente vira {@code null}. */
     public String texto(String nome) {
         Object valor = valores.get(nome);
-        if (valor == null || valor instanceof String) {
-            return (String) valor;
+        if (valor != null && !(valor instanceof String)) {
+            throw new ValidacaoException(nome + " deve ser texto.");
         }
-        throw new ValidacaoException(nome + " deve ser texto.");
+        String texto = (String) valor;
+        if (texto != null && texto.length() > TAMANHO_MAXIMO_DE_TEXTO) {
+            throw new ValidacaoException(nome + " deve ter no máximo " + TAMANHO_MAXIMO_DE_TEXTO + " caracteres.");
+        }
+        return texto;
     }
 
     /** Inteiro opcional: ausente vira {@code null}. */

@@ -3,6 +3,7 @@ package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.eriksonwilliam.mcpcredit.domain.NaoEncontradoException;
+import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.TrilhaEmMemoria;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
@@ -17,7 +18,9 @@ class TradutorDeFerramentasTest {
     record Saida(String clienteId, long valorCentavos) {
     }
 
-    private final TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper());
+    private final TrilhaEmMemoria trilha = new TrilhaEmMemoria();
+    private final TradutorDeFerramentas tradutor =
+            new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.auditor(), 10_000);
 
     @Test
     void especificacaoDeclaraSomenteLeituraESchemas() {
@@ -51,7 +54,7 @@ class TradutorDeFerramentasTest {
     void erroDeDominioChegaAoAgenteComAMensagemDoDominio() {
         CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> {
             throw new NaoEncontradoException("Cliente CLI-404 não encontrado.");
-        }), Map.of());
+        }), Map.of(), Chamador.STDIO);
 
         assertThat(resultado.isError()).isTrue();
         assertThat(texto(resultado)).isEqualTo("Cliente CLI-404 não encontrado.");
@@ -62,7 +65,7 @@ class TradutorDeFerramentasTest {
     void campoDesconhecidoEhRecusadoMesmoSemAValidacaoDoSdk() {
         // executar() é chamado direto: prova a segunda barreira, independente do schema no SDK.
         CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> new Saida("CLI-001", 1)),
-                Map.of("campoInjetado", "x"));
+                Map.of("campoInjetado", "x"), Chamador.STDIO);
 
         assertThat(resultado.isError()).isTrue();
         assertThat(texto(resultado)).isEqualTo("Esta ferramenta não aceita argumentos.");
@@ -73,7 +76,8 @@ class TradutorDeFerramentasTest {
         FerramentaDeConsulta compra = FerramentasDeSimulacao.todas(null).getFirst();
 
         CallToolResult resultado = tradutor.executar(compra,
-                Map.of("clienteId", "CLI-002", "valorCentavos", 100, "parcelas", 3, "cupom", "segredo"));
+                Map.of("clienteId", "CLI-002", "valorCentavos", 100, "parcelas", 3, "cupom", "segredo"),
+                Chamador.STDIO);
 
         assertThat(resultado.isError()).isTrue();
         assertThat(texto(resultado)).isEqualTo(
@@ -85,7 +89,7 @@ class TradutorDeFerramentasTest {
         CallToolResult resultado = tradutor.executar(ferramenta(argumentos -> {
             throw new IllegalStateException("senha=hunter2 em dev.eriksonwilliam.Interno",
                     new RuntimeException("causa com CLI-007 de outro cliente"));
-        }), Map.of());
+        }), Map.of(), Chamador.STDIO);
 
         assertThat(resultado.isError()).isTrue();
         assertThat(texto(resultado))

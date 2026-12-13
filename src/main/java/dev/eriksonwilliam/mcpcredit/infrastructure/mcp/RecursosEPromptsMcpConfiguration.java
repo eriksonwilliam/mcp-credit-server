@@ -1,6 +1,7 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
 import dev.eriksonwilliam.mcpcredit.application.ConsultasDeCredito;
+import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
@@ -14,8 +15,13 @@ import org.springframework.context.annotation.Configuration;
 public class RecursosEPromptsMcpConfiguration {
 
     @Bean
-    RecursosDeCredito recursosDeCredito(ConsultasDeCredito consultas) {
-        return new RecursosDeCredito(consultas, McpJsonDefaults.getMapper());
+    ErrosDoProtocolo errosDoProtocolo(Auditor auditor) {
+        return new ErrosDoProtocolo(auditor);
+    }
+
+    @Bean
+    RecursosDeCredito recursosDeCredito(ConsultasDeCredito consultas, ErrosDoProtocolo erros) {
+        return new RecursosDeCredito(consultas, McpJsonDefaults.getMapper(), erros);
     }
 
     @Bean
@@ -29,7 +35,8 @@ public class RecursosEPromptsMcpConfiguration {
     }
 
     @Bean
-    List<SyncPromptSpecification> prompts(ConsultasDeCredito consultas, RecursosDeCredito recursos) {
-        return new PromptsDeCredito(consultas, recursos).todos();
+    List<SyncPromptSpecification> prompts(ConsultasDeCredito consultas, RecursosDeCredito recursos,
+            ErrosDoProtocolo erros) {
+        return new PromptsDeCredito(consultas, recursos, erros).todos();
     }
 }

@@ -2,6 +2,7 @@ package dev.eriksonwilliam.mcpcredit.infrastructure.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.eriksonwilliam.mcpcredit.ServidorDeTeste;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -9,22 +10,16 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * Requisições HTTP cruas por socket: o cliente HTTP do JDK não deixa forjar o
  * cabeçalho Host, que é justamente o que um ataque de DNS rebinding faz.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ValidacaoDeOrigemEHostTest {
+class ValidacaoDeOrigemEHostTest extends ServidorDeTeste {
 
     private static final String INITIALIZE = """
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25",\
             "capabilities":{},"clientInfo":{"name":"teste","version":"0"}}}""";
-
-    @LocalServerPort
-    private int porta;
 
     @Test
     void hostLocalSemOrigemEhAceito() throws IOException {
@@ -59,6 +54,7 @@ class ValidacaoDeOrigemEHostTest {
                 .append("Content-Type: application/json\r\n")
                 .append("Accept: application/json, text/event-stream\r\n")
                 .append("Content-Length: ").append(corpo.length).append("\r\n")
+                .append("Authorization: Bearer ").append(TOKEN).append("\r\n")
                 .append("Connection: close\r\n");
         if (origem != null) {
             requisicao.append("Origin: ").append(origem).append("\r\n");

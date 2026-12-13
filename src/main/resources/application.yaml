@@ -22,7 +22,7 @@ spring:
           enabled: false
 
 server:
-  # Só loopback: o endpoint MCP HTTP não tem autenticação nesta fase.
+  # Só loopback, mesmo com token: o servidor não foi feito para ficar exposto em rede.
   address: 127.0.0.1
   port: 8080
 
@@ -41,3 +41,24 @@ mcp-credit:
     origens-permitidas:
       - http://localhost:*
       - http://127.0.0.1:*
+    # Corpo maior que isto recebe 413; POST sem Content-Length, 411.
+    tamanho-maximo-da-requisicao-bytes: 65536
+    # Sessão MCP sem uso por este tempo é encerrada pelo transporte.
+    sessao-ociosa: 30m
+    # O token bearer NÃO fica aqui: vem só da variável de ambiente
+    # MCP_CREDIT_HTTP_TOKENS, no formato nome=token,nome=token.
+  limites:
+    # Balde de fichas por cliente autenticado: média por minuto e rajada máxima.
+    requisicoes-por-minuto: 120
+    rajada: 20
+  ferramentas:
+    # Allowlist explícita: só estas ferramentas são registradas.
+    permitidas:
+      - listar_clientes
+      - consultar_limite
+      - consultar_fatura
+      - extrato_recente
+      - resumo_carteira
+      - simular_compra_parcelada
+      - simular_pagamento_fatura
+    tamanho-maximo-da-resposta-bytes: 262144

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import dev.eriksonwilliam.mcpcredit.ClienteMcpDeTeste;
+import dev.eriksonwilliam.mcpcredit.ServidorDeTeste;
 import dev.eriksonwilliam.mcpcredit.application.CarteiraConsulta;
 import dev.eriksonwilliam.mcpcredit.application.SimulacoesDeCredito;
 import dev.eriksonwilliam.mcpcredit.domain.Carteira;
@@ -31,23 +32,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * As cinco ferramentas exercitadas como um agente faria: pelo cliente MCP
  * oficial, contra o servidor real em porta aleatória.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class FerramentasViaClienteMcpTest {
+class FerramentasViaClienteMcpTest extends ServidorDeTeste {
 
     private static final List<String> FERRAMENTAS =
             List.of("listar_clientes", "consultar_limite", "consultar_fatura", "extrato_recente", "resumo_carteira",
                     "simular_compra_parcelada", "simular_pagamento_fatura");
     private static final Pattern ID_DE_CLIENTE = Pattern.compile("CLI-\\d{3}");
-
-    @LocalServerPort
-    private int porta;
 
     @Autowired
     private CarteiraConsulta carteira;

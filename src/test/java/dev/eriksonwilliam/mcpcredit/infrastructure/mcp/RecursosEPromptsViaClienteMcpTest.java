@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.eriksonwilliam.mcpcredit.ClienteMcpDeTeste;
+import dev.eriksonwilliam.mcpcredit.ServidorDeTeste;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.EmbeddedResource;
@@ -23,18 +24,12 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * Resources e prompts exercitados como um agente faria: pelo cliente MCP
  * oficial, contra o servidor real em porta aleatória.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class RecursosEPromptsViaClienteMcpTest {
-
-    @LocalServerPort
-    private int porta;
+class RecursosEPromptsViaClienteMcpTest extends ServidorDeTeste {
 
     private McpSyncClient cliente;
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import dev.eriksonwilliam.mcpcredit.application.ConsultasDeCredito;
 import dev.eriksonwilliam.mcpcredit.application.PoliticasDeCredito;
 import dev.eriksonwilliam.mcpcredit.domain.GeradorDeCarteira;
+import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.TrilhaEmMemoria;
 import dev.eriksonwilliam.mcpcredit.infrastructure.carteira.CarteiraEmMemoria;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -31,7 +32,9 @@ class RecursosDeCreditoTest {
 
     private final ConsultasDeCredito consultas = new ConsultasDeCredito(new CarteiraEmMemoria(
             new GeradorDeCarteira().gerar(42, 20, LocalDate.of(2026, 11, 30))));
-    private final RecursosDeCredito recursos = new RecursosDeCredito(consultas, JSON);
+    private final TrilhaEmMemoria trilha = new TrilhaEmMemoria();
+    private final ErrosDoProtocolo erros = new ErrosDoProtocolo(trilha.auditor());
+    private final RecursosDeCredito recursos = new RecursosDeCredito(consultas, JSON, erros);
 
     @Test
     void recursosFixosTemUriEstavelMimeTypeEDescricao() {
@@ -105,7 +108,7 @@ class RecursosDeCreditoTest {
                 new Class<?>[] {McpJsonMapper.class}, (proxy, metodo, argumentos) -> {
                     throw new IOException("detalhe interno com CLI-013");
                 });
-        RecursosDeCredito comFalha = new RecursosDeCredito(consultas, quebrado);
+        RecursosDeCredito comFalha = new RecursosDeCredito(consultas, quebrado, erros);
 
         McpError erro = falha(comFalha.estaticos().getFirst(), "credit://clientes");
 
