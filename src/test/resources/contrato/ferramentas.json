@@ -1,0 +1,570 @@
+[ {
+  "name" : "consultar_fatura",
+  "title" : "Consultar fatura",
+  "description" : "Mostra uma fatura do cliente: competência, status (ABERTA, FECHADA ou PAGA), fechamento, vencimento, total em centavos e as compras do ciclo. Sem competencia, traz a fatura mais recente já fechada. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^CLI-[0-9]{3}$",
+        "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."
+      },
+      "competencia" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^[0-9]{4}-[0-9]{2}$",
+        "description" : "Mês da fatura no formato AAAA-MM, por exemplo 2026-11. Opcional."
+      }
+    },
+    "required" : [ "clienteId" ]
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string"
+      },
+      "competencia" : {
+        "type" : "string"
+      },
+      "compras" : {
+        "type" : "array",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "data" : {
+              "type" : "string"
+            },
+            "descricao" : {
+              "type" : "string"
+            },
+            "tipo" : {
+              "type" : "string"
+            },
+            "valorCentavos" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "required" : [ "data", "descricao", "tipo", "valorCentavos" ]
+        }
+      },
+      "fechamento" : {
+        "type" : "string"
+      },
+      "status" : {
+        "type" : "string"
+      },
+      "totalCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "vencimento" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "clienteId", "competencia", "compras", "fechamento", "status", "totalCentavos", "vencimento" ]
+  },
+  "annotations" : {
+    "title" : "Consultar fatura",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "consultar_limite",
+  "title" : "Consultar limite",
+  "description" : "Mostra o limite do crédito rotativo de um cliente na data de referência: total, utilizado e disponível em centavos, e o percentual utilizado. O utilizado é a soma das faturas ainda não pagas. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^CLI-[0-9]{3}$",
+        "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."
+      }
+    },
+    "required" : [ "clienteId" ]
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string"
+      },
+      "dataReferencia" : {
+        "type" : "string"
+      },
+      "disponivelCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "limiteTotalCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "utilizacaoPercentual" : {
+        "type" : "number"
+      },
+      "utilizadoCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      }
+    },
+    "required" : [ "clienteId", "dataReferencia", "disponivelCentavos", "limiteTotalCentavos", "utilizacaoPercentual", "utilizadoCentavos" ]
+  },
+  "annotations" : {
+    "title" : "Consultar limite",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "extrato_recente",
+  "title" : "Extrato recente",
+  "description" : "Lista os lançamentos mais recentes do cliente (compras e pagamentos), do mais novo para o mais antigo, com valores em centavos. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^CLI-[0-9]{3}$",
+        "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."
+      },
+      "quantidade" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "maximum" : 50,
+        "default" : 10,
+        "description" : "Quantos lançamentos trazer, de 1 a 50. Padrão 10."
+      }
+    },
+    "required" : [ "clienteId" ]
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string"
+      },
+      "quantidade" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "transacoes" : {
+        "type" : "array",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "data" : {
+              "type" : "string"
+            },
+            "descricao" : {
+              "type" : "string"
+            },
+            "tipo" : {
+              "type" : "string"
+            },
+            "valorCentavos" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "required" : [ "data", "descricao", "tipo", "valorCentavos" ]
+        }
+      }
+    },
+    "required" : [ "clienteId", "quantidade", "transacoes" ]
+  },
+  "annotations" : {
+    "title" : "Extrato recente",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "listar_clientes",
+  "title" : "Listar clientes",
+  "description" : "Lista os clientes da carteira fictícia com ID, nome sintético, limite total em centavos e dia de vencimento. Use para descobrir o clienteId das outras ferramentas. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : { }
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "clientes" : {
+        "type" : "array",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "clienteId" : {
+              "type" : "string"
+            },
+            "diaVencimento" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "limiteTotalCentavos" : {
+              "type" : "integer",
+              "format" : "int64"
+            },
+            "nome" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "clienteId", "diaVencimento", "limiteTotalCentavos", "nome" ]
+        }
+      },
+      "quantidade" : {
+        "type" : "integer",
+        "format" : "int32"
+      }
+    },
+    "required" : [ "clientes", "quantidade" ]
+  },
+  "annotations" : {
+    "title" : "Listar clientes",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "resumo_carteira",
+  "title" : "Resumo da carteira",
+  "description" : "Consolida a carteira fictícia na data de referência: quantidade de clientes, limite total, utilizado e disponível em centavos, percentual utilizado e faturas por status. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : { }
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "dataReferencia" : {
+        "type" : "string"
+      },
+      "disponivelCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "faturasAbertas" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "faturasFechadas" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "faturasPagas" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "limiteTotalCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "quantidadeClientes" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "utilizacaoPercentual" : {
+        "type" : "number"
+      },
+      "utilizadoCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      }
+    },
+    "required" : [ "dataReferencia", "disponivelCentavos", "faturasAbertas", "faturasFechadas", "faturasPagas", "limiteTotalCentavos", "quantidadeClientes", "utilizacaoPercentual", "utilizadoCentavos" ]
+  },
+  "annotations" : {
+    "title" : "Resumo da carteira",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "simular_compra_parcelada",
+  "title" : "Simular compra parcelada",
+  "description" : "Projeta uma compra parcelada para um cliente: cronograma de parcelas com vencimentos, total, juros e impacto no limite disponível, em centavos. Sem taxa informada, usa 0 pontos-base (parcelado sem juros). Simulação com premissas fictícias: não é oferta nem aprovação de crédito e não registra nada. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^CLI-[0-9]{3}$",
+        "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."
+      },
+      "valorCentavos" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "maximum" : 10000000,
+        "description" : "Valor da compra em centavos, por exemplo 120000 para R$ 1.200,00."
+      },
+      "parcelas" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "maximum" : 24,
+        "description" : "Quantidade de parcelas mensais."
+      },
+      "taxaMensalPontosBase" : {
+        "type" : "integer",
+        "minimum" : 0,
+        "maximum" : 1500,
+        "description" : "Taxa de juros mensal em pontos-base (199 = 1,99% ao mês). Opcional."
+      }
+    },
+    "required" : [ "clienteId", "valorCentavos", "parcelas" ]
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "aviso" : {
+        "type" : "string"
+      },
+      "cabeNoLimite" : {
+        "type" : "boolean"
+      },
+      "clienteId" : {
+        "type" : "string"
+      },
+      "cronograma" : {
+        "type" : "array",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "competencia" : {
+              "type" : "string"
+            },
+            "numero" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "valorCentavos" : {
+              "type" : "integer",
+              "format" : "int64"
+            },
+            "vencimento" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "competencia", "numero", "valorCentavos", "vencimento" ]
+        }
+      },
+      "disponivelAntesCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "disponivelDepoisCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "excedenteCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "jurosCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "natureza" : {
+        "type" : "string"
+      },
+      "parcelas" : {
+        "type" : "integer",
+        "format" : "int32"
+      },
+      "premissas" : {
+        "type" : "object",
+        "properties" : {
+          "arredondamento" : {
+            "type" : "string"
+          },
+          "ficticias" : {
+            "type" : "boolean"
+          },
+          "prazoMeses" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "regras" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "taxaMensalPercentual" : {
+            "type" : "number"
+          },
+          "taxaMensalPontosBase" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "taxaPadrao" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "arredondamento", "ficticias", "prazoMeses", "regras", "taxaMensalPercentual", "taxaMensalPontosBase", "taxaPadrao" ]
+      },
+      "totalCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "valorCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      }
+    },
+    "required" : [ "aviso", "cabeNoLimite", "clienteId", "cronograma", "disponivelAntesCentavos", "disponivelDepoisCentavos", "excedenteCentavos", "jurosCentavos", "natureza", "parcelas", "premissas", "totalCentavos", "valorCentavos" ]
+  },
+  "annotations" : {
+    "title" : "Simular compra parcelada",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+}, {
+  "name" : "simular_pagamento_fatura",
+  "title" : "Simular pagamento de fatura",
+  "description" : "Projeta o pagamento, total ou parcial, da fatura fechada de um cliente: se quita, quanto vai para o rotativo, juros de um ciclo, saldo na próxima fatura e limite liberado, em centavos. Sem taxa informada, usa 999 pontos-base (9,99% ao mês) no rotativo. Simulação com premissas fictícias: não é oferta nem aprovação de crédito e não registra nada. Somente leitura.",
+  "inputSchema" : {
+    "additionalProperties" : false,
+    "type" : "object",
+    "properties" : {
+      "clienteId" : {
+        "type" : "string",
+        "maxLength" : 64,
+        "pattern" : "^CLI-[0-9]{3}$",
+        "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."
+      },
+      "valorPagamentoCentavos" : {
+        "type" : "integer",
+        "minimum" : 1,
+        "maximum" : 10000000,
+        "description" : "Valor a pagar em centavos. Não pode passar do total da fatura fechada."
+      },
+      "taxaRotativoMensalPontosBase" : {
+        "type" : "integer",
+        "minimum" : 0,
+        "maximum" : 1500,
+        "description" : "Taxa mensal do rotativo em pontos-base (999 = 9,99% ao mês). Opcional."
+      }
+    },
+    "required" : [ "clienteId", "valorPagamentoCentavos" ]
+  },
+  "outputSchema" : {
+    "$schema" : "https://json-schema.org/draft/2020-12/schema",
+    "type" : "object",
+    "properties" : {
+      "aviso" : {
+        "type" : "string"
+      },
+      "clienteId" : {
+        "type" : "string"
+      },
+      "competencia" : {
+        "type" : "string"
+      },
+      "disponivelAntesCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "disponivelDepoisCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "jurosRotativoCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "natureza" : {
+        "type" : "string"
+      },
+      "premissas" : {
+        "type" : "object",
+        "properties" : {
+          "arredondamento" : {
+            "type" : "string"
+          },
+          "ficticias" : {
+            "type" : "boolean"
+          },
+          "prazoMeses" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "regras" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "taxaMensalPercentual" : {
+            "type" : "number"
+          },
+          "taxaMensalPontosBase" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "taxaPadrao" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "arredondamento", "ficticias", "prazoMeses", "regras", "taxaMensalPercentual", "taxaMensalPontosBase", "taxaPadrao" ]
+      },
+      "quitada" : {
+        "type" : "boolean"
+      },
+      "saldoProximaFaturaCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "saldoRotativoCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "totalFaturaCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "valorPagamentoCentavos" : {
+        "type" : "integer",
+        "format" : "int64"
+      },
+      "vencimento" : {
+        "type" : "string"
+      }
+    },
+    "required" : [ "aviso", "clienteId", "competencia", "disponivelAntesCentavos", "disponivelDepoisCentavos", "jurosRotativoCentavos", "natureza", "premissas", "quitada", "saldoProximaFaturaCentavos", "saldoRotativoCentavos", "totalFaturaCentavos", "valorPagamentoCentavos", "vencimento" ]
+  },
+  "annotations" : {
+    "title" : "Simular pagamento de fatura",
+    "readOnlyHint" : true,
+    "destructiveHint" : false,
+    "idempotentHint" : true,
+    "openWorldHint" : false
+  }
+} ]

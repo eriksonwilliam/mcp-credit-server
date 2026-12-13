@@ -1,0 +1,7 @@
+[ {
+  "uriTemplate" : "credit://clientes/{clienteId}/resumo",
+  "name" : "resumo-do-cliente",
+  "title" : "Resumo do cliente",
+  "description" : "Limite total, utilizado e disponível em centavos e as faturas do cliente por competência e status. clienteId no formato CLI-NNN, por exemplo credit://clientes/CLI-001/resumo. Somente leitura.",
+  "mimeType" : "application/json"
+} ]
