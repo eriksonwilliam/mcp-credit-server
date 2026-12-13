@@ -958,6 +958,6 @@ O painel `mcp-credit-server` (`observabilidade/grafana/mcp-credit-server.json`)
 ```bash
 docker compose --profile observabilidade up -d
 MCP_CREDIT_HTTP_TOKENS="meu-agente=$(openssl rand -hex 32)" \
-  java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=otel
+  java -jar target/mcp-credit-server-1.0.0.jar --spring.profiles.active=otel
 # Grafana em http://127.0.0.1:3000, painel "mcp-credit-server"
 ```
