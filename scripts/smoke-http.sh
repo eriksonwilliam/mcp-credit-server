@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fumaça do transporte HTTP com a contenção ligada: sobe o jar com um token
-# gerado na hora e limites baixos, confere que sem token nada passa (401), que
-# com token o handshake responde (200), que ferramenta de escrita não existe e
-# que a rajada acima do limite recebe 429. Uso: scripts/smoke-http.sh [caminho-do-jar]
+# gerado na hora e limites baixos, confere a readiness sem token, que sem token
+# nada passa no MCP (401), que com token o handshake responde (200), que
+# ferramenta de escrita não existe e que a rajada acima do limite recebe 429. Uso: scripts/smoke-http.sh [caminho-do-jar]
 set -euo pipefail
 
 jar="${1:-$(ls target/mcp-credit-server-*.jar | grep -v '\.original$' | head -n 1)}"
@@ -43,6 +43,11 @@ expect() {
         exit 1
     fi
 }
+
+prontidao="$(curl -s -w ' %{http_code}' "http://127.0.0.1:$porta/actuator/health/readiness")"
+expect "readiness sem token: UP" "$prontidao" '{"status":"UP"} 200'
+expect "métricas do actuator não expostas: 404" \
+    "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$porta/actuator/metrics")" 404
 
 cabecalhos="$(mktemp)"
 expect "sem token: 401" "$(post "$cabecalhos" "$initialize")" 401

@@ -26,15 +26,31 @@ jobs:
           java-version: '25'
           cache: maven
 
-      # verify = compila, roda os testes (incluindo o handshake MCP via
-      # Streamable HTTP), empacota e aplica o gate de cobertura do JaCoCo.
+      # verify = compila, roda os testes (unitários, contrato, integração via
+      # cliente MCP, sabotagem e privacidade), empacota e aplica o gate do JaCoCo.
       - name: Build, testes e gate de cobertura
         run: ./mvnw -B -ntp verify
+
+      # Totais no resumo do job e o relatório HTML como artefato, inclusive
+      # quando o gate falha: é aí que mais se precisa dele.
+      - name: Resumo da cobertura
+        if: ${{ !cancelled() && hashFiles('target/site/jacoco/jacoco.csv') != '' }}
+        run: |
+          echo "## Cobertura (JaCoCo)" >> "$GITHUB_STEP_SUMMARY"
+          scripts/resumo-cobertura.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar relatório de cobertura
+        if: ${{ !cancelled() && hashFiles('target/site/jacoco/index.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-de-cobertura
+          path: target/site/jacoco/
+          retention-days: 30
 
       - name: Fumaça do transporte stdio
         run: scripts/smoke-stdio.sh
 
-      # Sobe o jar com um token gerado na hora e confere 401, 200, ferramenta de
-      # escrita inexistente e 429 na rajada acima do limite.
+      # Sobe o jar com um token gerado na hora e confere readiness, 401, 200,
+      # ferramenta de escrita inexistente e 429 na rajada acima do limite.
       - name: Fumaça do transporte HTTP com autenticação e limites
         run: scripts/smoke-http.sh
