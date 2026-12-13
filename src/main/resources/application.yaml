@@ -62,3 +62,30 @@ mcp-credit:
       - simular_compra_parcelada
       - simular_pagamento_fatura
     tamanho-maximo-da-resposta-bytes: 262144
+
+management:
+  # Do actuator só o health fica exposto, sem detalhes: liveness e readiness
+  # respondem UP ou DOWN, fora do token e só em loopback (ADR-005).
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      show-components: never
+  tracing:
+    sampling:
+      probability: 1.0
+  metrics:
+    enable:
+      # A métrica HTTP automática traria tags além de outcome e reason; as
+      # chamadas e as recusas na borda já estão em mcp.chamadas.
+      "[http.server.requests]": false
+  otlp:
+    metrics:
+      export:
+        # Sem coletor não há para onde mandar; o perfil otel liga.
+        enabled: false
