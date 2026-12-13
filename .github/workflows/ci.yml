@@ -55,7 +55,8 @@ jobs:
       - name: SHA-256 do jar
         run: |
           echo "## Jar" >> "$GITHUB_STEP_SUMMARY"
-          (cd target && sha256sum mcp-credit-server-*.jar | grep -v original) | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          (cd target && sha256sum mcp-credit-server-*.jar | grep -v original) | tee /dev/stderr \
+            | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fumaça do transporte stdio
         run: scripts/smoke-stdio.sh
