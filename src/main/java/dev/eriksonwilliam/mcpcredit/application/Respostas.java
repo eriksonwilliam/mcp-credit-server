@@ -55,6 +55,24 @@ public final class Respostas {
             int faturasPagas) {
     }
 
+    public record FaturaResumida(
+            String competencia, String status, String fechamento, String vencimento, long totalCentavos) {
+    }
+
+    /** Contexto de um cliente num só documento: limite e faturas, marcado como fictício. */
+    public record ResumoDoCliente(
+            String clienteId,
+            String nome,
+            boolean ficticio,
+            String dataReferencia,
+            long limiteTotalCentavos,
+            long utilizadoCentavos,
+            long disponivelCentavos,
+            BigDecimal utilizacaoPercentual,
+            int diaVencimento,
+            List<FaturaResumida> faturas) {
+    }
+
     /**
      * Premissas de uma simulação, sempre devolvidas junto com o resultado para
      * que quem lê saiba exatamente o que foi assumido.

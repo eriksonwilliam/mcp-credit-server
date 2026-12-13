@@ -29,10 +29,10 @@ public final class SimulacoesDeCredito {
     public static final int TAXA_PADRAO_PARCELADO_PONTOS_BASE = 0;
     public static final int TAXA_PADRAO_ROTATIVO_PONTOS_BASE = 999;
 
-    static final String ARREDONDAMENTO = "Valores em centavos. Parcelas da tabela Price e juros do rotativo "
+    public static final String ARREDONDAMENTO = "Valores em centavos. Parcelas da tabela Price e juros do rotativo "
             + "são arredondados ao centavo mais próximo, com meio centavo para cima (HALF_UP).";
 
-    private static final List<String> REGRAS_DA_COMPRA = List.of(
+    public static final List<String> REGRAS_DA_COMPRA = List.of(
             "Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na última; "
                     + "o total é igual ao valor, que precisa ser de ao menos 1 centavo por parcela.",
             "Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.",
@@ -41,7 +41,7 @@ public final class SimulacoesDeCredito {
             "A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.",
             "A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda.");
 
-    private static final List<String> REGRAS_DO_PAGAMENTO = List.of(
+    public static final List<String> REGRAS_DO_PAGAMENTO = List.of(
             "O pagamento é aplicado à fatura fechada que ainda não venceu.",
             "O valor pago libera limite na mesma quantia.",
             "O saldo não pago vai para o rotativo e paga juros de um ciclo pela taxa informada.",
