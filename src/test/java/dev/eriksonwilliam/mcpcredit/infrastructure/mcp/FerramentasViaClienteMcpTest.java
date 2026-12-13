@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.eriksonwilliam.mcpcredit.ClienteMcpDeTeste;
 import dev.eriksonwilliam.mcpcredit.application.CarteiraConsulta;
+import dev.eriksonwilliam.mcpcredit.application.SimulacoesDeCredito;
 import dev.eriksonwilliam.mcpcredit.domain.Carteira;
 import dev.eriksonwilliam.mcpcredit.domain.Cliente;
 import dev.eriksonwilliam.mcpcredit.domain.GeradorDeCarteira;
@@ -37,7 +38,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 class FerramentasViaClienteMcpTest {
 
     private static final List<String> FERRAMENTAS =
-            List.of("listar_clientes", "consultar_limite", "consultar_fatura", "extrato_recente", "resumo_carteira");
+            List.of("listar_clientes", "consultar_limite", "consultar_fatura", "extrato_recente", "resumo_carteira",
+                    "simular_compra_parcelada", "simular_pagamento_fatura");
     private static final Pattern ID_DE_CLIENTE = Pattern.compile("CLI-\\d{3}");
 
     @LocalServerPort
@@ -63,7 +65,7 @@ class FerramentasViaClienteMcpTest {
     }
 
     @Test
-    void registraAsCincoFerramentasSomenteLeituraComSchemas() {
+    void registraAsFerramentasSomenteLeituraComSchemas() {
         List<Tool> tools = cliente.listTools().tools();
 
         assertThat(tools).extracting(Tool::name).containsExactlyInAnyOrderElementsOf(FERRAMENTAS);
@@ -71,6 +73,7 @@ class FerramentasViaClienteMcpTest {
             assertThat(tool.description()).contains("Somente leitura");
             assertThat(tool.annotations().readOnlyHint()).isTrue();
             assertThat(tool.annotations().destructiveHint()).isFalse();
+            assertThat(tool.annotations().idempotentHint()).isTrue();
             assertThat(tool.inputSchema())
                     .containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
@@ -111,6 +114,70 @@ class FerramentasViaClienteMcpTest {
         assertThat(sucesso("resumo_carteira", Map.of()))
                 .containsEntry("quantidadeClientes", 20)
                 .containsEntry("dataReferencia", "2026-11-30");
+    }
+
+    @Test
+    void simulacoesSeDeclaramSimulacaoComPremissasFicticias() {
+        Map<String, Object> compra = sucesso("simular_compra_parcelada",
+                Map.of("clienteId", "CLI-002", "valorCentavos", 120_000, "parcelas", 3));
+        Map<String, Object> pagamento = sucesso("simular_pagamento_fatura",
+                Map.of("clienteId", "CLI-002", "valorPagamentoCentavos", 5_000));
+
+        for (Map<String, Object> simulacao : List.of(compra, pagamento)) {
+            assertThat(simulacao)
+                    .containsEntry("natureza", "SIMULACAO")
+                    .containsEntry("aviso", SimulacoesDeCredito.AVISO);
+            assertThat(premissas(simulacao)).containsEntry("ficticias", true);
+        }
+        assertThat(premissas(compra)).containsEntry("taxaMensalPontosBase", 0);
+        assertThat(premissas(pagamento)).containsEntry("taxaMensalPontosBase", 999);
+        assertThat(compra).containsEntry("totalCentavos", 120_000);
+    }
+
+    @Test
+    void compraDeValorPequenoComJurosNaoViraErroInterno() {
+        // Reproduções do erro corrigido: antes, as três respondiam com a mensagem de erro interno.
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 1, "parcelas", 24, "taxaMensalPontosBase", 1_500)))
+                .containsEntry("totalCentavos", 24);
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 10, "parcelas", 24, "taxaMensalPontosBase", 1)))
+                .containsEntry("totalCentavos", 24);
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 100, "parcelas", 3, "taxaMensalPontosBase", 1)))
+                .containsEntry("totalCentavos", 100);
+    }
+
+    @Test
+    void compraDeValorPequenoSemJurosRespeitaOPisoOuEhRecusadaComMensagemClara() {
+        assertThat(erro("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 1, "parcelas", 24)))
+                .isEqualTo("Sem juros, cada parcela vale no mínimo 1 centavo: em 24 parcelas, "
+                        + "o valor deve ser de pelo menos 24 centavos.");
+        assertThat(sucesso("simular_compra_parcelada", Map.of("clienteId", "CLI-002",
+                "valorCentavos", 24, "parcelas", 24)))
+                .containsEntry("totalCentavos", 24)
+                .containsEntry("jurosCentavos", 0);
+    }
+
+    @Test
+    void simulacaoComCampoDesconhecidoOuForaDaFaixaEhRecusada() {
+        List<String> mensagens = List.of(
+                erro("simular_compra_parcelada",
+                        Map.of("clienteId", "CLI-002", "valorCentavos", 100, "parcelas", 3, "cupom", "segredo")),
+                erro("simular_compra_parcelada", Map.of("clienteId", "CLI-002", "valorCentavos", 0, "parcelas", 3)),
+                erro("simular_compra_parcelada", Map.of("clienteId", "CLI-002", "valorCentavos", 100, "parcelas", 25)),
+                erro("simular_pagamento_fatura",
+                        Map.of("clienteId", "CLI-002", "valorPagamentoCentavos", 1, "taxaRotativoMensalPontosBase", 1_501)));
+
+        assertThat(mensagens).allSatisfy(mensagem -> {
+            assertThat(mensagem).doesNotContain("segredo");
+            assertSemDetalheInterno(mensagem);
+        });
+        assertThat(erro("simular_pagamento_fatura", Map.of("clienteId", "CLI-002", "valorPagamentoCentavos", 9_999_999)))
+                .isEqualTo("O valor do pagamento não pode ser maior que o total da fatura fechada.");
+        assertThat(erro("simular_pagamento_fatura", Map.of("clienteId", "CLI-001", "valorPagamentoCentavos", 1)))
+                .isEqualTo("Não há fatura fechada a pagar para o cliente CLI-001.");
     }
 
     @Test
@@ -187,6 +254,13 @@ class FerramentasViaClienteMcpTest {
                         Map.of("clienteId", id, "competencia", fatura.competencia().toString())).structuredContent());
             }
             respostas.add(chamar("extrato_recente", Map.of("clienteId", id, "quantidade", 50)).structuredContent());
+            for (int valor : List.of(1, 100_000, 10_000_000)) {
+                respostas.add(chamar("simular_compra_parcelada", Map.of("clienteId", id, "valorCentavos", valor,
+                        "parcelas", 12, "taxaMensalPontosBase", 299)).structuredContent());
+            }
+            CallToolResult pagamento = chamar("simular_pagamento_fatura",
+                    Map.of("clienteId", id, "valorPagamentoCentavos", 1));
+            respostas.add(pagamento.isError() ? texto(pagamento) : pagamento.structuredContent());
         }
         respostas.add(texto(chamar("consultar_limite", Map.of("clienteId", "CLI-999"))));
         respostas.add(texto(chamar("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", 0))));
@@ -225,6 +299,11 @@ class FerramentasViaClienteMcpTest {
         return ((TextContent) resultado.content().getFirst()).text();
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> premissas(Map<String, Object> simulacao) {
+        return (Map<String, Object>) simulacao.get("premissas");
+    }
+
     private static Tool porNome(List<Tool> tools, String nome) {
         return tools.stream().filter(tool -> tool.name().equals(nome)).findFirst().orElseThrow();
     }
@@ -240,7 +319,9 @@ class FerramentasViaClienteMcpTest {
 
     private static void assertSemDetalheInterno(String mensagem) {
         assertThat(mensagem)
-                .doesNotContain("Exception", "\tat ", "java.", "dev.eriksonwilliam", "Cliente Sintético", "Centavos")
-                .doesNotContainPattern("[A-Za-z]+\\.java:\\d+");
+                .doesNotContain("Exception", "\tat ", "java.", "dev.eriksonwilliam", "Cliente Sintético")
+                .doesNotContainPattern("[A-Za-z]+\\.java:\\d+")
+                // toString de record (ex.: Centavos[valor=10]) seria estado interno vazando.
+                .doesNotContainPattern("\\b[A-Z][A-Za-z]+\\[[a-z][A-Za-z]*=");
     }
 }

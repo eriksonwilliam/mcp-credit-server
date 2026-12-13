@@ -2,6 +2,7 @@ package dev.eriksonwilliam.mcpcredit.infrastructure.carteira;
 
 import dev.eriksonwilliam.mcpcredit.application.CarteiraConsulta;
 import dev.eriksonwilliam.mcpcredit.application.ConsultasDeCredito;
+import dev.eriksonwilliam.mcpcredit.application.SimulacoesDeCredito;
 import dev.eriksonwilliam.mcpcredit.domain.GeradorDeCarteira;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,5 +21,10 @@ public class CarteiraConfiguration {
     @Bean
     ConsultasDeCredito consultasDeCredito(CarteiraConsulta carteira) {
         return new ConsultasDeCredito(carteira);
+    }
+
+    @Bean
+    SimulacoesDeCredito simulacoesDeCredito(CarteiraConsulta carteira) {
+        return new SimulacoesDeCredito(carteira);
     }
 }
