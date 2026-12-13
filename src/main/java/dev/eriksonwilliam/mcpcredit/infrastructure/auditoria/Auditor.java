@@ -29,11 +29,11 @@ public final class Auditor {
     }
 
     public void registrar(Instant inicio, String cliente, String canal, String tipo, String alvo,
-            Collection<String> recebidos, Set<String> aceitos, Resultado resultado) {
+            Collection<String> recebidos, Set<String> aceitos, Resultado resultado, String traceId) {
         Instant fim = relogio.instant();
         int naoReconhecidos = (int) recebidos.stream().filter(nome -> !aceitos.contains(nome)).count();
         trilha.registrar(new RegistroDeAuditoria(fim.toString(), cliente, canal, tipo, alvo,
                 recebidos.stream().filter(aceitos::contains).sorted().toList(), naoReconhecidos, resultado,
-                Duration.between(inicio, fim).toMillis()));
+                Duration.between(inicio, fim).toMillis(), traceId));
     }
 }

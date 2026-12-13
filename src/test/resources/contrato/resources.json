@@ -1,0 +1,13 @@
+[ {
+  "uri" : "credit://clientes",
+  "name" : "clientes",
+  "title" : "Clientes sintéticos",
+  "description" : "Lista dos clientes da carteira fictícia com ID, nome sintético, limite total em centavos e dia de vencimento. Somente leitura.",
+  "mimeType" : "application/json"
+}, {
+  "uri" : "credit://politicas/limites",
+  "name" : "politicas-de-limites",
+  "title" : "Políticas fictícias de limite e simulação",
+  "description" : "Regras fictícias do projeto: cálculo do limite, ciclo da fatura, faixas, taxas padrão e regras das simulações. Somente leitura.",
+  "mimeType" : "text/markdown"
+} ]

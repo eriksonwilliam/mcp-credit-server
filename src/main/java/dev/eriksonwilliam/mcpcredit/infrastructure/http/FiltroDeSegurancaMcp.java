@@ -1,8 +1,8 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.http;
 
-import dev.eriksonwilliam.mcpcredit.application.RegistroDeAuditoria.Resultado;
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
 import dev.eriksonwilliam.mcpcredit.infrastructure.mcp.Chamador;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Motivo;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.server.transport.ServerTransportSecurityException;
@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,13 +26,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Porta de entrada do endpoint MCP HTTP. Antes de qualquer ferramenta,
  * resource ou prompt, e nesta ordem: Origin/Host, token bearer, limite de
- * requisições do cliente e tamanho do corpo. Toda recusa vai para a auditoria;
+ * requisições do cliente e tamanho do corpo. Toda recusa vai para a auditoria,
+ * para o trace e para a métrica;
  * nenhuma resposta repete o token nem o corpo recebido.
  */
 public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
 
     static final String MENSAGEM_SEM_TOKEN = "Token de acesso ausente ou inválido.";
     static final String ALVO = "/mcp";
+    static final String ANONIMO = "anonimo";
 
     private static final Pattern BEARER = Pattern.compile("(?i)Bearer +(\\S+)");
     private static final Pattern NOME_DE_FERRAMENTA = Pattern.compile("[a-z0-9_-]{1,64}");
@@ -43,18 +44,18 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
     private final ServerTransportSecurityValidator validador;
     private final TokensDeAcesso tokens;
     private final LimitadorDeRequisicoes limitador;
-    private final Auditor auditor;
+    private final Instrumentacao instrumentacao;
     private final McpJsonMapper json;
     private final int tamanhoMaximoDaRequisicaoBytes;
     private final Set<String> ferramentasRegistradas;
 
     public FiltroDeSegurancaMcp(ServerTransportSecurityValidator validador, TokensDeAcesso tokens,
-            LimitadorDeRequisicoes limitador, Auditor auditor, McpJsonMapper json,
+            LimitadorDeRequisicoes limitador, Instrumentacao instrumentacao, McpJsonMapper json,
             int tamanhoMaximoDaRequisicaoBytes, Set<String> ferramentasRegistradas) {
         this.validador = validador;
         this.tokens = tokens;
         this.limitador = limitador;
-        this.auditor = auditor;
+        this.instrumentacao = instrumentacao;
         this.json = json;
         this.tamanhoMaximoDaRequisicaoBytes = tamanhoMaximoDaRequisicaoBytes;
         this.ferramentasRegistradas = Set.copyOf(ferramentasRegistradas);
@@ -63,13 +64,12 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest requisicao, HttpServletResponse resposta, FilterChain cadeia)
             throws ServletException, IOException {
-        Instant inicio = auditor.agora();
         String alvo = requisicao.getMethod() + " " + ALVO;
         try {
             validador.validateHeaders(cabecalhos(requisicao));
         } catch (ServerTransportSecurityException recusa) {
             recusar(resposta, recusa.getStatusCode(), recusa.getMessage());
-            auditar(inicio, "anonimo", "http", alvo, Resultado.ORIGEM_RECUSADA);
+            recusa(ANONIMO, "http", alvo, Motivo.ORIGEM_RECUSADA);
             return;
         }
 
@@ -80,7 +80,7 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
         if (cliente.isEmpty()) {
             resposta.setHeader("WWW-Authenticate", "Bearer realm=\"mcp-credit-server\"");
             recusar(resposta, HttpServletResponse.SC_UNAUTHORIZED, MENSAGEM_SEM_TOKEN);
-            auditar(inicio, "anonimo", "http", alvo, Resultado.NAO_AUTENTICADO);
+            recusa(ANONIMO, "http", alvo, Motivo.NAO_AUTENTICADO);
             return;
         }
         String nome = cliente.get();
@@ -90,7 +90,7 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
             resposta.setHeader("Retry-After", Long.toString(espera));
             recusar(resposta, 429, "Limite de requisições excedido para este cliente. Tente de novo em "
                     + espera + " s.");
-            auditar(inicio, nome, "http", alvo, Resultado.LIMITE_EXCEDIDO);
+            recusa(nome, "http", alvo, Motivo.LIMITE_EXCEDIDO);
             return;
         }
 
@@ -99,18 +99,19 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
             long tamanho = requisicao.getContentLengthLong();
             if (tamanho < 0) {
                 recusar(resposta, HttpServletResponse.SC_LENGTH_REQUIRED, "O cabeçalho Content-Length é obrigatório.");
-                auditar(inicio, nome, "http", alvo, Resultado.REQUISICAO_INVALIDA);
+                recusa(nome, "http", alvo, Motivo.REQUISICAO_INVALIDA);
                 return;
             }
             if (tamanho > tamanhoMaximoDaRequisicaoBytes) {
                 recusar(resposta, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
                         "A requisição passa do limite de " + tamanhoMaximoDaRequisicaoBytes + " bytes.");
-                auditar(inicio, nome, "http", alvo, Resultado.REQUISICAO_INVALIDA);
+                recusa(nome, "http", alvo, Motivo.REQUISICAO_INVALIDA);
                 return;
             }
             byte[] corpo = requisicao.getInputStream().readNBytes((int) tamanho);
-            ferramentaInexistente(corpo).ifPresent(ferramenta -> auditor.registrar(inicio, nome, "http",
-                    "ferramenta", ferramenta, List.of(), Set.of(), Resultado.FERRAMENTA_INEXISTENTE));
+            ferramentaInexistente(corpo).ifPresent(ferramenta -> instrumentacao
+                    .iniciar(new Chamador(nome, "http"), "ferramenta", ferramenta)
+                    .encerrar(Motivo.FERRAMENTA_INEXISTENTE, List.of(), Set.of()));
             seguinte = new CorpoEmMemoria(requisicao, corpo);
         }
         requisicao.setAttribute(Chamador.CHAVE_DO_CLIENTE, nome);
@@ -143,8 +144,8 @@ public final class FiltroDeSegurancaMcp extends OncePerRequestFilter {
                 : "<nome-invalido>");
     }
 
-    private void auditar(Instant inicio, String cliente, String canal, String alvo, Resultado resultado) {
-        auditor.registrar(inicio, cliente, canal, "http", alvo, List.of(), Set.of(), resultado);
+    private void recusa(String cliente, String canal, String alvo, Motivo motivo) {
+        instrumentacao.iniciar(new Chamador(cliente, canal), "http", alvo).encerrar(motivo, List.of(), Set.of());
     }
 
     private static Map<String, List<String>> cabecalhos(HttpServletRequest requisicao) {

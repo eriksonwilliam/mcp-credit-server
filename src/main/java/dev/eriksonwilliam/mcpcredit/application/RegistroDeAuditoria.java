@@ -14,6 +14,7 @@ import java.util.List;
  * @param argumentosNaoReconhecidos quantos argumentos fora do contrato vieram, sem os nomes
  * @param resultado   desfecho da chamada
  * @param duracaoMs   duração em milissegundos
+ * @param traceId     trace da chamada, para ligar a linha ao span; vazio sem tracing
  */
 public record RegistroDeAuditoria(
         String momento,
@@ -24,7 +25,8 @@ public record RegistroDeAuditoria(
         List<String> argumentos,
         int argumentosNaoReconhecidos,
         Resultado resultado,
-        long duracaoMs) {
+        long duracaoMs,
+        String traceId) {
 
     public RegistroDeAuditoria {
         argumentos = List.copyOf(argumentos);

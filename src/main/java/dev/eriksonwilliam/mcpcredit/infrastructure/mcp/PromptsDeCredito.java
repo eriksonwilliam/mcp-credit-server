@@ -12,7 +12,6 @@ import io.modelcontextprotocol.spec.McpSchema.Role;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.TextResourceContents;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -132,12 +131,8 @@ public final class PromptsDeCredito {
     private SyncPromptSpecification prompt(Prompt prompt, Function<Argumentos, GetPromptResult> renderizacao) {
         Set<String> aceitos = prompt.arguments().stream().map(PromptArgument::name).collect(Collectors.toSet());
         return new SyncPromptSpecification(prompt, (exchange, requisicao) -> erros.renderizandoPrompt(exchange,
-                prompt.name(), recebidos(requisicao.arguments()), aceitos,
+                prompt.name(), requisicao.arguments(), aceitos,
                 () -> renderizacao.apply(new Argumentos(requisicao.arguments(), aceitos))));
-    }
-
-    private static Set<String> recebidos(Map<String, Object> argumentos) {
-        return argumentos == null ? Set.of() : argumentos.keySet();
     }
 
     private static String obrigatorio(Argumentos argumentos, String nome) {

@@ -2,7 +2,7 @@
 
 Servidor [MCP](https://modelcontextprotocol.io) em Java (Spring Boot + Spring AI) que expõe um domínio de **crédito fictício** para agentes de IA — somente leitura e simulação, sem nenhuma movimentação real.
 
-> **Status:** fase 4 — consultas, simulações, resources e prompts sobre o domínio fictício, com token bearer no HTTP, allowlist de ferramentas, limites, rate limit por cliente e trilha de auditoria. Nada é gravado; sem banco e sem dado real.
+> **Status:** fase 5 — consultas, simulações, resources e prompts sobre o domínio fictício, com token bearer, allowlist, limites e auditoria, e agora traces, métricas e health com OpenTelemetry, sem vazar dado. Nada é gravado; sem banco e sem dado real.
 
 ## Por que existe
 
@@ -14,6 +14,7 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 - **Dados fictícios.** Clientes, limites e faturas são sintéticos, sem dado pessoal ou de empregador.
 - **Aprovação humana.** O servidor não tem ação sensível; qualquer ação dessas é decidida por uma pessoa, fora do agente ([ADR-004](docs/adr/004-aprovacao-humana.md)).
 - **Contenção por padrão.** Allowlist de ferramentas, validação de entrada, limites e trilha de auditoria.
+- **Observabilidade sem vazamento.** Traces, métricas e logs que não carregam token, valor de argumento nem dado do cliente fora do span.
 - **Evidência reproduzível.** Testes e observabilidade desde o início, não como enfeite final.
 
 ## Stack
@@ -24,13 +25,20 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 | Spring Boot | 4.2.0 |
 | Spring AI (MCP server) | 2.1.0 |
 | MCP Java SDK | 2.2.0 |
+| Observabilidade | Micrometer + OpenTelemetry (starters do Spring Boot), OTLP |
 | Build | Maven 3.9.16 via wrapper |
 
-Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes nos ADRs: [000](docs/adr/000-stack-e-transporte.md) (stack e transporte), [001](docs/adr/001-borda-mcp-e-erros.md) (borda e erros), [002](docs/adr/002-resources-e-prompts.md) (resources e prompts), [003](docs/adr/003-autenticacao-limites-auditoria.md) (autenticação, limites e auditoria) e [004](docs/adr/004-aprovacao-humana.md) (aprovação humana). Visão C4 em [docs/arquitetura.md](docs/arquitetura.md) e ameaças em [docs/threat-model.md](docs/threat-model.md).
+Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes nos ADRs: [000](docs/adr/000-stack-e-transporte.md) (stack e transporte), [001](docs/adr/001-borda-mcp-e-erros.md) (borda e erros), [002](docs/adr/002-resources-e-prompts.md) (resources e prompts), [003](docs/adr/003-autenticacao-limites-auditoria.md) (autenticação, limites e auditoria), [004](docs/adr/004-aprovacao-humana.md) (aprovação humana) e [005](docs/adr/005-observabilidade-sem-vazamento.md) (observabilidade sem vazamento). Visão C4 em [docs/arquitetura.md](docs/arquitetura.md) e ameaças em [docs/threat-model.md](docs/threat-model.md).
 
 ## Como rodar
 
-Requisito: JDK 25 com `JAVA_HOME` apontando para ele. O Maven vem pelo wrapper.
+Requisito: JDK 25 com `JAVA_HOME` apontando para ele. O Maven vem pelo wrapper. Para reproduzir do zero o que a CI roda (build limpo, testes, gate de cobertura e as duas fumaças), há um comando só, que pede bash, `curl` e `openssl`:
+
+```bash
+scripts/verificar.sh
+```
+
+Passo a passo:
 
 ```bash
 ./mvnw verify            # compila, roda os testes e aplica o gate de cobertura
@@ -116,12 +124,49 @@ O endpoint escuta só em `127.0.0.1`. Antes de qualquer ferramenta, resource ou 
 
 Ameaças, mitigações e riscos aceitos em [docs/threat-model.md](docs/threat-model.md). Respostas reais de 401, 403, 413, 429 e linhas de auditoria na [seção 10 dos exemplos](docs/exemplos-de-uso.md#10-contenção-no-transporte-http). Os tokens estáticos servem para loopback e demonstração; não são autenticação de produção.
 
-### Fumaças
+### Observabilidade
+
+Cada chamada MCP, e cada recusa na borda HTTP, gera três rastros com conteúdos diferentes ([ADR-005](docs/adr/005-observabilidade-sem-vazamento.md)):
+
+| Rastro | O que leva |
+| --- | --- |
+| Métrica `mcp.chamadas` (contagem, erros e latência) | só `outcome` (`sucesso`, `recusado`, `erro`) e `reason`, de um enum fechado |
+| Span `<tipo> <alvo>`, filho do span HTTP | tipo, alvo, cliente, canal, desfecho e, se válido, o ID do cliente sintético |
+| Linha de auditoria | a da fase 4, mais o `traceId` para ligar log e trace |
+
+- Valor de argumento e token não entram em nenhum dos três. O ID do cliente só existe como atributo de span.
+- `domain` e `application` não conhecem Micrometer nem OpenTelemetry.
+- Testes de privacidade sobem o servidor com valores-sentinela e falham se algum aparecer em log, span ou métrica.
+- **Health:** `/actuator/health/liveness` e `/actuator/health/readiness` respondem `{"status":"UP"}` sem token, só no HTTP. O resto do actuator não é exposto.
+- **Exportação OTLP:** desligada por padrão. Para ver localmente, suba a stack e rode com o perfil `otel`:
+
+  ```bash
+  docker compose --profile observabilidade up -d     # grafana/otel-lgtm em 127.0.0.1
+  MCP_CREDIT_HTTP_TOKENS="meu-agente=$(openssl rand -hex 32)" \
+    java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=otel
+  ```
+
+  O Grafana fica em `http://127.0.0.1:3000`, com o painel `mcp-credit-server` provisionado de [observabilidade/grafana/](observabilidade/grafana/). No stdio, use `--spring.profiles.active=stdio,otel`.
+- **Logs em JSON:** `--logging.structured.format.console=ecs`.
+
+Capturas reais de métrica, trace, log e health na [seção 11 dos exemplos](docs/exemplos-de-uso.md#11-observabilidade).
+
+### Testes, fumaças e cobertura
+
+- **Testes:**
+  - unitários do domínio e da aplicação;
+  - contrato das listagens MCP, comparado com [src/test/resources/contrato/](src/test/resources/contrato/);
+  - integração via cliente MCP real;
+  - sabotagem e contenção da fase 4;
+  - privacidade da observabilidade.
+- **Cobertura:** o gate do JaCoCo exige 100% de linha e branch, sem o entrypoint. A CI publica o relatório HTML como artefato (`relatorio-de-cobertura`) e os totais no resumo do job.
 
 ```bash
 scripts/smoke-stdio.sh   # sobe o jar via stdio: handshake, listas, ferramentas, resources e prompts
-scripts/smoke-http.sh    # sobe o jar via HTTP com token gerado: 401, 200, ferramenta de escrita inexistente e 429
+scripts/smoke-http.sh    # sobe o jar via HTTP com token gerado: readiness, 401, 200, ferramenta de escrita inexistente e 429
 ```
+
+Para atualizar de propósito o contrato depois de mudar uma ferramenta, um resource ou um prompt: `./mvnw test -Dtest=ContratoMcpTest -Dcontrato.atualizar=true`. Revise o diff dos JSON no PR.
 
 ## Roteiro
 

@@ -78,7 +78,7 @@ class ContencaoTest {
     @Test
     void respostaAcimaDoTamanhoMaximoNaoEhEnviada() {
         TrilhaEmMemoria trilha = new TrilhaEmMemoria();
-        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.auditor(), 20);
+        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.instrumentacao(), 20);
         FerramentaDeConsulta grande = new FerramentaDeConsulta("grande", "Grande", "Teste.",
                 FerramentasDeConsulta.SEM_ARGUMENTOS, Saida.class, argumentos -> new Saida("y".repeat(20)));
 
@@ -93,7 +93,7 @@ class ContencaoTest {
     @Test
     void cadaChamadaDeFerramentaEhAuditadaSemOsValores() {
         TrilhaEmMemoria trilha = new TrilhaEmMemoria();
-        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.auditor(), 1_000);
+        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.instrumentacao(), 1_000);
         FerramentaDeConsulta eco = new FerramentaDeConsulta("eco", "Eco", "Teste.",
                 "{\"type\":\"object\",\"properties\":{\"clienteId\":{\"type\":\"string\"}}}", Saida.class,
                 argumentos -> new Saida(argumentos.texto("clienteId")));

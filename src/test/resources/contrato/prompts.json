@@ -1,0 +1,31 @@
+[ {
+  "name" : "analisar-fatura",
+  "title" : "Analisar fatura",
+  "description" : "Orienta a análise de uma fatura do cliente sintético com as ferramentas de consulta, com o resumo do cliente anexado. Somente leitura.",
+  "arguments" : [ {
+    "name" : "clienteId",
+    "title" : "Cliente",
+    "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001.",
+    "required" : true
+  }, {
+    "name" : "competencia",
+    "title" : "Competência",
+    "description" : "Mês da fatura no formato AAAA-MM, por exemplo 2026-11. Opcional: sem ele, vale a fatura mais recente já fechada.",
+    "required" : false
+  } ]
+}, {
+  "name" : "explicar-simulacao",
+  "title" : "Explicar simulação",
+  "description" : "Orienta a simulação e a explicação de uma compra parcelada ou de um pagamento de fatura, com as políticas fictícias anexadas. Só simulação, sem efeito real.",
+  "arguments" : [ {
+    "name" : "clienteId",
+    "title" : "Cliente",
+    "description" : "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001.",
+    "required" : true
+  }, {
+    "name" : "tipo",
+    "title" : "Tipo de simulação",
+    "description" : "compra-parcelada ou pagamento-fatura.",
+    "required" : true
+  } ]
+} ]

@@ -33,7 +33,7 @@ class RecursosDeCreditoTest {
     private final ConsultasDeCredito consultas = new ConsultasDeCredito(new CarteiraEmMemoria(
             new GeradorDeCarteira().gerar(42, 20, LocalDate.of(2026, 11, 30))));
     private final TrilhaEmMemoria trilha = new TrilhaEmMemoria();
-    private final ErrosDoProtocolo erros = new ErrosDoProtocolo(trilha.auditor());
+    private final ErrosDoProtocolo erros = new ErrosDoProtocolo(trilha.instrumentacao());
     private final RecursosDeCredito recursos = new RecursosDeCredito(consultas, JSON, erros);
 
     @Test

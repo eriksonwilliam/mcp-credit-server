@@ -1,8 +1,9 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
-import dev.eriksonwilliam.mcpcredit.application.RegistroDeAuditoria.Resultado;
 import dev.eriksonwilliam.mcpcredit.domain.ErroDeDominio;
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
+import dev.eriksonwilliam.mcpcredit.domain.NaoEncontradoException;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Motivo;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -11,7 +12,6 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,12 +39,12 @@ public final class TradutorDeFerramentas {
     };
 
     private final McpJsonMapper json;
-    private final Auditor auditor;
+    private final Instrumentacao instrumentacao;
     private final int tamanhoMaximoDaRespostaBytes;
 
-    public TradutorDeFerramentas(McpJsonMapper json, Auditor auditor, int tamanhoMaximoDaRespostaBytes) {
+    public TradutorDeFerramentas(McpJsonMapper json, Instrumentacao instrumentacao, int tamanhoMaximoDaRespostaBytes) {
         this.json = json;
-        this.auditor = auditor;
+        this.instrumentacao = instrumentacao;
         this.tamanhoMaximoDaRespostaBytes = tamanhoMaximoDaRespostaBytes;
     }
 
@@ -71,32 +71,35 @@ public final class TradutorDeFerramentas {
     }
 
     CallToolResult executar(FerramentaDeConsulta ferramenta, Map<String, Object> argumentos, Chamador chamador) {
-        Instant inicio = auditor.agora();
+        Instrumentacao.Chamada chamada = instrumentacao.iniciar(chamador, "ferramenta", ferramenta.nome());
         Set<String> aceitos = Set.of();
-        Resultado resultado = Resultado.ERRO_INTERNO;
+        Motivo motivo = Motivo.INTERNO;
         try {
+            chamada.clienteId(argumentos == null ? null : argumentos.get("clienteId"));
             aceitos = camposAceitos(ferramenta);
             Object resposta = ferramenta.consulta().apply(new Argumentos(argumentos, aceitos));
             String texto = json.writeValueAsString(resposta);
             if (texto.getBytes(StandardCharsets.UTF_8).length > tamanhoMaximoDaRespostaBytes) {
-                resultado = Resultado.RECUSADO;
+                motivo = Motivo.RESPOSTA_GRANDE;
                 return falha(MENSAGEM_DE_RESPOSTA_GRANDE);
             }
-            resultado = Resultado.SUCESSO;
+            motivo = Motivo.NENHUM;
             return CallToolResult.builder()
                     .structuredContent(json.convertValue(resposta, MAPA))
                     // Texto com o mesmo JSON, para clientes que ainda não leem structuredContent.
                     .addTextContent(texto)
                     .build();
-        } catch (ErroDeDominio erro) {
-            resultado = Resultado.RECUSADO;
-            return falha(erro.getMessage());
+        } catch (NaoEncontradoException naoEncontrado) {
+            motivo = Motivo.NAO_ENCONTRADO;
+            return falha(naoEncontrado.getMessage());
+        } catch (ErroDeDominio invalido) {
+            motivo = Motivo.ENTRADA_INVALIDA;
+            return falha(invalido.getMessage());
         } catch (RuntimeException | IOException inesperada) {
             LOG.error("Falha inesperada na ferramenta {}", ferramenta.nome(), inesperada);
             return falha(MENSAGEM_DE_ERRO_INTERNO);
         } finally {
-            auditor.registrar(inicio, chamador.cliente(), chamador.canal(), "ferramenta", ferramenta.nome(),
-                    argumentos == null ? Set.of() : argumentos.keySet(), aceitos, resultado);
+            chamada.encerrar(motivo, argumentos == null ? Set.of() : argumentos.keySet(), aceitos);
         }
     }
 

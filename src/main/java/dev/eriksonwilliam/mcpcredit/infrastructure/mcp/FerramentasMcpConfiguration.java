@@ -2,7 +2,7 @@ package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
 import dev.eriksonwilliam.mcpcredit.application.ConsultasDeCredito;
 import dev.eriksonwilliam.mcpcredit.application.SimulacoesDeCredito;
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.util.List;
@@ -20,8 +20,8 @@ public class FerramentasMcpConfiguration {
 
     @Bean
     List<SyncToolSpecification> ferramentas(ConsultasDeCredito consultas, SimulacoesDeCredito simulacoes,
-            Auditor auditor, PropriedadesDasFerramentas propriedades) {
-        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), auditor,
+            Instrumentacao instrumentacao, PropriedadesDasFerramentas propriedades) {
+        TradutorDeFerramentas tradutor = new TradutorDeFerramentas(McpJsonDefaults.getMapper(), instrumentacao,
                 propriedades.tamanhoMaximoDaRespostaBytes());
         return permitidas(Stream.concat(
                         FerramentasDeConsulta.todas(consultas).stream(),

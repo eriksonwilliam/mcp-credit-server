@@ -1,0 +1,17 @@
+# Exportação OTLP para um coletor local, como o do docker-compose.yml
+# (grafana/otel-lgtm). Ligue junto com o perfil de transporte desejado:
+#   --spring.profiles.active=otel   ou   --spring.profiles.active=stdio,otel
+management:
+  opentelemetry:
+    tracing:
+      export:
+        schedule-delay: 1s
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        enabled: true
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        # O padrão é 1 minuto; em desenvolvimento parece que nada chega.
+        step: 5s

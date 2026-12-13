@@ -14,7 +14,7 @@ import io.modelcontextprotocol.util.DefaultMcpUriTemplateManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -67,9 +67,11 @@ public final class RecursosDeCredito {
                 .mimeType(JSON)
                 .build();
         DefaultMcpUriTemplateManager modelo = new DefaultMcpUriTemplateManager(URI_RESUMO_DO_CLIENTE);
-        return List.of(new SyncResourceTemplateSpecification(resumo, (exchange, requisicao) -> erros.lendoRecurso(
-                exchange, resumo.name(), Set.of("clienteId"), () -> new ReadResourceResult(List.of(
-                        resumo(modelo.extractVariableValues(requisicao.uri()).get("clienteId")))))));
+        return List.of(new SyncResourceTemplateSpecification(resumo, (exchange, requisicao) -> {
+            Map<String, String> variaveis = modelo.extractVariableValues(requisicao.uri());
+            return erros.lendoRecurso(exchange, resumo.name(), variaveis,
+                    () -> new ReadResourceResult(List.of(resumo(variaveis.get("clienteId")))));
+        }));
     }
 
     public TextResourceContents clientes() {
@@ -92,7 +94,7 @@ public final class RecursosDeCredito {
 
     private SyncResourceSpecification estatico(Resource recurso, Supplier<TextResourceContents> leitura) {
         return new SyncResourceSpecification(recurso, (exchange, requisicao) -> erros.lendoRecurso(
-                exchange, recurso.name(), Set.of(), () -> new ReadResourceResult(List.of(leitura.get()))));
+                exchange, recurso.name(), Map.of(), () -> new ReadResourceResult(List.of(leitura.get()))));
     }
 
     private String escrever(Object resposta) {
