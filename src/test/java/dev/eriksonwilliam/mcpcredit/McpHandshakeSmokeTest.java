@@ -57,9 +57,9 @@ class McpHandshakeSmokeTest {
     void listasDeFerramentasRecursosEPromptsRespondem() {
         client.initialize();
 
-        // Ferramentas entram na fase 1; recursos e prompts, na fase 3.
         assertThat(client.listTools().tools()).isNotEmpty();
-        assertThat(client.listResources().resources()).isEmpty();
-        assertThat(client.listPrompts().prompts()).isEmpty();
+        assertThat(client.listResources().resources()).isNotEmpty();
+        assertThat(client.listResourceTemplates().resourceTemplates()).isNotEmpty();
+        assertThat(client.listPrompts().prompts()).isNotEmpty();
     }
 }

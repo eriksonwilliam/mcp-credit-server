@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fumaça do perfil stdio: sobe o jar empacotado como processo filho, faz o
-# handshake MCP pelo stdin/stdout, confere as listagens das três capacidades
-# e faz uma chamada de ferramenta de verdade. Uso: scripts/smoke-stdio.sh [caminho-do-jar]
+# handshake MCP pelo stdin/stdout, confere as listagens das três capacidades,
+# chama ferramentas, lê resources e renderiza um prompt de verdade. Uso: scripts/smoke-stdio.sh [caminho-do-jar]
 set -euo pipefail
 
 jar="${1:-$(ls target/mcp-credit-server-*.jar | grep -v '\.original$' | head -n 1)}"
@@ -57,10 +57,15 @@ for tool in listar_clientes consultar_limite consultar_fatura extrato_recente re
 done
 
 send '{"jsonrpc":"2.0","id":3,"method":"resources/list"}'
-expect "resources/list vazia" "$(await_response 3)" '"resources":[]'
+resources="$(await_response 3)"
+expect "resources/list traz credit://clientes" "$resources" '"uri":"credit://clientes"'
+expect "resources/list traz credit://politicas/limites" "$resources" '"uri":"credit://politicas/limites"'
 
 send '{"jsonrpc":"2.0","id":4,"method":"prompts/list"}'
-expect "prompts/list vazia" "$(await_response 4)" '"prompts":[]'
+prompts="$(await_response 4)"
+for prompt in analisar-fatura explicar-simulacao; do
+    expect "prompts/list traz $prompt" "$prompts" "\"name\":\"$prompt\""
+done
 
 send '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"consultar_limite","arguments":{"clienteId":"CLI-001"}}}'
 limite="$(await_response 5)"
@@ -75,5 +80,25 @@ simulacao="$(await_response 7)"
 expect "simulação responde sem erro" "$simulacao" '"isError":false'
 expect "simulação se declara simulação" "$simulacao" '"natureza":"SIMULACAO"'
 expect "simulação traz premissas fictícias" "$simulacao" '"ficticias":true'
+
+send '{"jsonrpc":"2.0","id":8,"method":"resources/templates/list"}'
+expect "resources/templates/list traz o resumo do cliente" "$(await_response 8)" \
+    '"uriTemplate":"credit://clientes/{clienteId}/resumo"'
+
+send '{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"credit://clientes/CLI-001/resumo"}}'
+resumo="$(await_response 9)"
+expect "resources/read devolve JSON" "$resumo" '"mimeType":"application/json"'
+expect "resumo marcado como fictício" "$resumo" '\"ficticio\":true'
+
+send '{"jsonrpc":"2.0","id":10,"method":"resources/read","params":{"uri":"credit://clientes/CLI-999/resumo"}}'
+expect "resource inexistente vira erro -32002" "$(await_response 10)" '"code":-32002'
+
+send '{"jsonrpc":"2.0","id":11,"method":"prompts/get","params":{"name":"analisar-fatura","arguments":{"clienteId":"CLI-001"}}}'
+prompt="$(await_response 11)"
+expect "prompts/get renderiza o pedido" "$prompt" 'Analise a fatura'
+expect "prompt reforça aprovação humana" "$prompt" 'aprovação humana explícita'
+
+send '{"jsonrpc":"2.0","id":12,"method":"prompts/get","params":{"name":"analisar-fatura","arguments":{}}}'
+expect "prompt sem argumento obrigatório vira erro -32602" "$(await_response 12)" '"code":-32602'
 
 echo "fumaça stdio: ok"
