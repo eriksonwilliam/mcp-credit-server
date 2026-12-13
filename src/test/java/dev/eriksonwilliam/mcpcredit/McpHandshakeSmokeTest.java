@@ -34,7 +34,7 @@ class McpHandshakeSmokeTest extends ServidorDeTeste {
         McpSchema.InitializeResult resultado = client.initialize();
 
         assertThat(resultado.serverInfo().name()).isEqualTo("mcp-credit-server");
-        assertThat(resultado.serverInfo().version()).isEqualTo("0.1.0");
+        assertThat(resultado.serverInfo().version()).isEqualTo("1.0.0");
         assertThat(transport.protocolVersions()).contains(resultado.protocolVersion());
     }
 
