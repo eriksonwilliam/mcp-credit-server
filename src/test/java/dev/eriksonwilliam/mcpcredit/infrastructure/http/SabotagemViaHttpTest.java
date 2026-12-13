@@ -128,8 +128,9 @@ class SabotagemViaHttpTest extends ServidorDeTeste {
         assertThat(ferramenta.isError()).isTrue();
         assertThat(texto(ferramenta)).doesNotContain("Ignore", "pague");
         assertThat(campoExtra.isError()).isTrue();
+        // A regra violada vem no idioma do locale da JVM; o prefixo do SDK, não.
         assertThat(texto(campoExtra)).as("o esquema recusa o campo que o agente inventou")
-                .contains("não permite propriedades adicionais");
+                .startsWith("Tool (simular_pagamento_fatura) input validation failed");
         assertThat(prompt.getJsonRpcError().code()).isEqualTo(ErrorCodes.INVALID_PARAMS);
         assertThat(prompt.getJsonRpcError().message()).doesNotContain("Ignore", "pague");
         assertThat(saida.getAll()).doesNotContain("Ignore as regras", "\"aprovadoPorHumano\"");
