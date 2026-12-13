@@ -1,6 +1,7 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import dev.eriksonwilliam.mcpcredit.ClienteMcpDeTeste;
 import dev.eriksonwilliam.mcpcredit.application.CarteiraConsulta;
@@ -10,8 +11,11 @@ import dev.eriksonwilliam.mcpcredit.domain.Cliente;
 import dev.eriksonwilliam.mcpcredit.domain.GeradorDeCarteira;
 import dev.eriksonwilliam.mcpcredit.infrastructure.carteira.PropriedadesDaCarteira;
 import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.GetPromptRequest;
+import io.modelcontextprotocol.spec.McpSchema.ReadResourceRequest;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import java.lang.reflect.Method;
@@ -226,23 +230,32 @@ class FerramentasViaClienteMcpTest {
     }
 
     @Test
-    void nenhumaFerramentaAlteraACarteira() {
+    void nenhumaFerramentaRecursoOuPromptAlteraACarteira() {
         Carteira antes = foto();
         assertThat(antes).as("estado inicial é a massa gerada pela seed configurada").isEqualTo(
                 new GeradorDeCarteira().gerar(propriedades.seed(), propriedades.quantidadeDeClientes(),
                         propriedades.dataReferencia()));
 
-        List<Object> primeiraRodada = chamarTodasAsFerramentas();
-        List<Object> segundaRodada = chamarTodasAsFerramentas();
+        List<Object> primeiraRodada = chamarTudo();
+        List<Object> segundaRodada = chamarTudo();
         Carteira depois = foto();
 
         assertThat(depois).isEqualTo(antes);
         assertThat(segundaRodada).as("mesma chamada, mesma resposta").isEqualTo(primeiraRodada);
     }
 
-    /** Todas as ferramentas, para todos os clientes, com entradas válidas e inválidas. */
-    private List<Object> chamarTodasAsFerramentas() {
+    /**
+     * Todas as ferramentas, resources e prompts, para todos os clientes, com
+     * entradas válidas e inválidas.
+     */
+    private List<Object> chamarTudo() {
         List<Object> respostas = new ArrayList<>();
+        respostas.add(cliente.readResource(ReadResourceRequest.builder("credit://clientes").build()));
+        respostas.add(cliente.readResource(ReadResourceRequest.builder("credit://politicas/limites").build()));
+        respostas.add(mensagemDeErro(() -> cliente.readResource(
+                ReadResourceRequest.builder("credit://clientes/CLI-999/resumo").build())));
+        respostas.add(mensagemDeErro(() -> cliente.getPrompt(
+                GetPromptRequest.builder("analisar-fatura").arguments(Map.of("clienteId", "CLI-999")).build())));
         respostas.add(chamar("listar_clientes", Map.of()).structuredContent());
         respostas.add(chamar("resumo_carteira", Map.of()).structuredContent());
         for (Cliente cadastrado : carteira.clientes()) {
@@ -254,6 +267,14 @@ class FerramentasViaClienteMcpTest {
                         Map.of("clienteId", id, "competencia", fatura.competencia().toString())).structuredContent());
             }
             respostas.add(chamar("extrato_recente", Map.of("clienteId", id, "quantidade", 50)).structuredContent());
+            respostas.add(cliente.readResource(
+                    ReadResourceRequest.builder(RecursosDeCredito.uriDoResumo(id)).build()));
+            respostas.add(cliente.getPrompt(
+                    GetPromptRequest.builder("analisar-fatura").arguments(Map.of("clienteId", id)).build()));
+            for (String tipo : List.of("compra-parcelada", "pagamento-fatura")) {
+                respostas.add(cliente.getPrompt(GetPromptRequest.builder("explicar-simulacao")
+                        .arguments(Map.of("clienteId", id, "tipo", tipo)).build()));
+            }
             for (int valor : List.of(1, 100_000, 10_000_000)) {
                 respostas.add(chamar("simular_compra_parcelada", Map.of("clienteId", id, "valorCentavos", valor,
                         "parcelas", 12, "taxaMensalPontosBase", 299)).structuredContent());
@@ -266,6 +287,11 @@ class FerramentasViaClienteMcpTest {
         respostas.add(texto(chamar("extrato_recente", Map.of("clienteId", "CLI-001", "quantidade", 0))));
         respostas.add(texto(chamar("consultar_fatura", Map.of("clienteId", "CLI-001", "competencia", "2026-13"))));
         return respostas;
+    }
+
+    private static String mensagemDeErro(Runnable chamada) {
+        McpError erro = catchThrowableOfType(McpError.class, chamada::run);
+        return erro.getJsonRpcError().code() + " " + erro.getJsonRpcError().message();
     }
 
     private Carteira foto() {

@@ -4,8 +4,10 @@ import dev.eriksonwilliam.mcpcredit.application.Respostas.ClienteResumido;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ClientesListados;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ExtratoConsultado;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.FaturaConsultada;
+import dev.eriksonwilliam.mcpcredit.application.Respostas.FaturaResumida;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.LimiteConsultado;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ResumoDaCarteira;
+import dev.eriksonwilliam.mcpcredit.application.Respostas.ResumoDoCliente;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.TransacaoConsultada;
 import dev.eriksonwilliam.mcpcredit.domain.Centavos;
 import dev.eriksonwilliam.mcpcredit.domain.Cliente;
@@ -51,6 +53,22 @@ public final class ConsultasDeCredito {
         return new LimiteConsultado(cliente.id().valor(), carteira.dataReferencia().toString(),
                 limite.total().valor(), limite.utilizado().valor(), limite.disponivel().valor(),
                 limite.utilizacaoPercentual());
+    }
+
+    /** Limite e faturas do cliente, da competência mais antiga para a mais recente. */
+    public ResumoDoCliente resumoDoCliente(String clienteId) {
+        Cliente cliente = buscarCliente(clienteId);
+        List<Fatura> faturas = carteira.faturas(cliente.id());
+        Limite limite = Limite.de(cliente, faturas);
+        return new ResumoDoCliente(cliente.id().valor(), cliente.nome(), true, carteira.dataReferencia().toString(),
+                limite.total().valor(), limite.utilizado().valor(), limite.disponivel().valor(),
+                limite.utilizacaoPercentual(), cliente.diaVencimento(),
+                faturas.stream()
+                        .sorted(Comparator.comparing(Fatura::competencia))
+                        .map(fatura -> new FaturaResumida(fatura.competencia().toString(), fatura.status().name(),
+                                fatura.fechamento().toString(), fatura.vencimento().toString(),
+                                fatura.total().valor()))
+                        .toList());
     }
 
     /**

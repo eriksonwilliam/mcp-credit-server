@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ClienteResumido;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ExtratoConsultado;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.FaturaConsultada;
+import dev.eriksonwilliam.mcpcredit.application.Respostas.FaturaResumida;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.LimiteConsultado;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.ResumoDaCarteira;
+import dev.eriksonwilliam.mcpcredit.application.Respostas.ResumoDoCliente;
 import dev.eriksonwilliam.mcpcredit.application.Respostas.TransacaoConsultada;
 import dev.eriksonwilliam.mcpcredit.domain.NaoEncontradoException;
 import dev.eriksonwilliam.mcpcredit.domain.ValidacaoException;
 import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,6 +37,18 @@ class ConsultasDeCreditoTest {
     void limiteSomaFaturasAbertaEFechada() {
         assertThat(consultas.consultarLimite("CLI-001")).isEqualTo(
                 new LimiteConsultado("CLI-001", "2026-11-30", 100_000, 5_000, 95_000, new BigDecimal("5.00")));
+    }
+
+    @Test
+    void resumoDoClienteJuntaLimiteEFaturasEMarcaComoFicticio() {
+        assertThat(consultas.resumoDoCliente("CLI-001")).isEqualTo(new ResumoDoCliente(
+                "CLI-001", "Cliente Sintético 001", true, "2026-11-30", 100_000, 5_000, 95_000,
+                new BigDecimal("5.00"), 10, List.of(
+                        new FaturaResumida("2026-10", "PAGA", "2026-10-03", "2026-10-10", 2_000),
+                        new FaturaResumida("2026-11", "FECHADA", "2026-11-03", "2026-11-10", 4_500),
+                        new FaturaResumida("2026-12", "ABERTA", "2026-12-03", "2026-12-10", 500))));
+        assertThatThrownBy(() -> consultas.resumoDoCliente("CLI-999")).isInstanceOf(NaoEncontradoException.class);
+        assertThatThrownBy(() -> consultas.resumoDoCliente("abc")).isInstanceOf(ValidacaoException.class);
     }
 
     @Test

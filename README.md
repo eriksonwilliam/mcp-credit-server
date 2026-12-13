@@ -2,7 +2,7 @@
 
 Servidor [MCP](https://modelcontextprotocol.io) em Java (Spring Boot + Spring AI) que expõe um domínio de **crédito fictício** para agentes de IA — somente leitura e simulação, sem nenhuma movimentação real.
 
-> **Status:** fase 2 — consultas e simulações (compra parcelada e pagamento com rotativo) sobre o domínio fictício, sem gravar nada. Sem banco e sem dado real.
+> **Status:** fase 3 — consultas, simulações (compra parcelada e pagamento com rotativo), resources e prompts sobre o domínio fictício, sem gravar nada. Sem banco e sem dado real.
 
 ## Por que existe
 
@@ -26,7 +26,7 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 | MCP Java SDK | 2.2.0 |
 | Build | Maven 3.9.16 via wrapper |
 
-Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes no [ADR-000](docs/adr/000-stack-e-transporte.md) e no [ADR-001](docs/adr/001-borda-mcp-e-erros.md).
+Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes no [ADR-000](docs/adr/000-stack-e-transporte.md), no [ADR-001](docs/adr/001-borda-mcp-e-erros.md) e no [ADR-002](docs/adr/002-resources-e-prompts.md); visão C4 em [docs/arquitetura.md](docs/arquitetura.md).
 
 ## Como rodar
 
@@ -48,9 +48,13 @@ No Windows, use `mvnw.cmd` no lugar de `./mvnw`.
   java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=stdio
   ```
 
-O servidor anuncia as capacidades `tools`, `resources` e `prompts`. Recursos e prompts ainda estão vazios (fase 3).
+O servidor anuncia as capacidades `tools`, `resources` e `prompts`; o catálogo completo está logo abaixo.
 
-## Ferramentas
+## Catálogo MCP
+
+Tudo é somente leitura ou simulação. Chamadas e respostas reais de cada item em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md).
+
+### Ferramentas
 
 | Ferramenta | Para quê |
 | --- | --- |
@@ -62,7 +66,26 @@ O servidor anuncia as capacidades `tools`, `resources` e `prompts`. Recursos e p
 | `simular_compra_parcelada` | projetar uma compra parcelada: parcelas, juros e impacto no limite |
 | `simular_pagamento_fatura` | projetar o pagamento total ou parcial da fatura fechada e o rotativo |
 
-Todas são somente leitura e se declaram assim (`readOnlyHint: true`). As simulações devolvem `"natureza": "SIMULACAO"`, as premissas usadas (marcadas como fictícias) e um aviso de que não são oferta nem aprovação de crédito; taxas padrão fictícias de 0% na compra parcelada e 9,99% ao mês no rotativo. Valores em centavos, datas em ISO-8601. Perguntas, chamadas e respostas reais em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md).
+Todas são somente leitura e se declaram assim (`readOnlyHint: true`). As simulações devolvem `"natureza": "SIMULACAO"`, as premissas usadas (marcadas como fictícias) e um aviso de que não são oferta nem aprovação de crédito; taxas padrão fictícias de 0% na compra parcelada e 9,99% ao mês no rotativo. Valores em centavos, datas em ISO-8601. Campo desconhecido é recusado duas vezes: pelo schema no SDK e de novo pelo servidor.
+
+### Resources
+
+| URI | MIME | Para quê |
+| --- | --- | --- |
+| `credit://clientes` | `application/json` | clientes sintéticos com ID, limite e dia de vencimento |
+| `credit://clientes/{clienteId}/resumo` | `application/json` | limite e faturas de um cliente, marcado como fictício |
+| `credit://politicas/limites` | `text/markdown` | regras fictícias de limite, ciclo da fatura e simulações |
+
+As URIs são estáveis. Nenhum resource é gravável e não há assinatura (`subscribe: false`). Cliente inexistente responde `-32002` com a mesma mensagem das ferramentas; ID mal formado, `-32602`.
+
+### Prompts
+
+| Prompt | Argumentos | Para quê |
+| --- | --- | --- |
+| `analisar-fatura` | `clienteId`, `competencia` (opcional, `AAAA-MM`) | roteiro de análise de fatura, com o resumo do cliente anexado |
+| `explicar-simulacao` | `clienteId`, `tipo` (`compra-parcelada` ou `pagamento-fatura`) | roteiro de simulação e explicação, com as políticas anexadas |
+
+Os argumentos são validados pelo servidor e argumento desconhecido é recusado. Todo prompt reforça: dados fictícios, só consulta e simulação, aprovação humana explícita fora do agente para qualquer ação sensível, e nenhuma ação financeira real.
 
 ### Massa fictícia
 
@@ -75,7 +98,7 @@ O endpoint escuta só em `127.0.0.1` e valida os cabeçalhos com o validador ofi
 ### Fumaça do stdio
 
 ```bash
-scripts/smoke-stdio.sh   # sobe o jar via stdio e confere handshake e listas
+scripts/smoke-stdio.sh   # sobe o jar via stdio: handshake, listas, ferramentas, resources e prompts
 ```
 
 ## Roteiro

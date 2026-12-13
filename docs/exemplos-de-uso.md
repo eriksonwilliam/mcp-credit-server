@@ -1,4 +1,4 @@
-# Exemplos de uso das ferramentas
+# Exemplos de uso: ferramentas, resources e prompts
 
 Respostas reais do servidor com a massa padrão (`seed: 42`, 20 clientes,
 data de referência `2026-11-30`), capturadas pelo transporte stdio. Como a
@@ -9,10 +9,11 @@ Todo dado é fictício: clientes, estabelecimentos e valores são gerados
 localmente. Valores monetários vêm sempre em **centavos** (inteiro); quem
 converte para reais é o agente, na hora de responder.
 
-Cada exemplo mostra a pergunta de uma pessoa ao agente, a chamada MCP que o
-agente faz e o `structuredContent` devolvido. A resposta também traz o mesmo
+Cada exemplo de ferramenta mostra a pergunta de uma pessoa ao agente, a
+chamada MCP que o agente faz e o `structuredContent` devolvido. A resposta também traz o mesmo
 JSON em `content[0].text`, para clientes que ainda não leem conteúdo
-estruturado; ele foi omitido aqui para não repetir.
+estruturado; ele foi omitido aqui para não repetir. Resources e prompts estão nas seções
+[8](#8-resources) e [9](#9-prompts).
 
 ## Ferramentas
 
@@ -378,3 +379,372 @@ por conta própria, com
 `Há argumentos não reconhecidos. Aceitos: clienteId, parcelas, taxaMensalPontosBase, valorCentavos.`,
 sem repetir o nome enviado.
 
+## 8. Resources
+
+Os resources trazem o mesmo contexto das ferramentas, endereçável por URI.
+Servem para o cliente ou o agente anexar contexto a uma conversa sem chamar
+ferramenta. Todos são somente leitura; nenhum é gravável e o servidor não
+anuncia assinatura (`"subscribe": false`).
+
+| URI | MIME | Conteúdo |
+| --- | --- | --- |
+| `credit://clientes` | `application/json` | o mesmo JSON de `listar_clientes` |
+| `credit://clientes/{clienteId}/resumo` | `application/json` | limite e faturas do cliente, com `"ficticio": true` |
+| `credit://politicas/limites` | `text/markdown` | regras fictícias de limite, ciclo e simulação |
+
+As URIs são estáveis: mudar uma delas é quebra de contrato.
+
+### 8.1 Listar os resources
+
+```json
+{"method": "resources/list"}
+```
+
+```json
+{
+  "resources": [
+    {
+      "uri": "credit://politicas/limites",
+      "name": "politicas-de-limites",
+      "title": "Políticas fictícias de limite e simulação",
+      "description": "Regras fictícias do projeto: cálculo do limite, ciclo da fatura, faixas, taxas padrão e regras das simulações. Somente leitura.",
+      "mimeType": "text/markdown"
+    },
+    {
+      "uri": "credit://clientes",
+      "name": "clientes",
+      "title": "Clientes sintéticos",
+      "description": "Lista dos clientes da carteira fictícia com ID, nome sintético, limite total em centavos e dia de vencimento. Somente leitura.",
+      "mimeType": "application/json"
+    }
+  ]
+}
+```
+
+### 8.2 Listar os modelos de URI
+
+```json
+{"method": "resources/templates/list"}
+```
+
+```json
+{
+  "resourceTemplates": [
+    {
+      "uriTemplate": "credit://clientes/{clienteId}/resumo",
+      "name": "resumo-do-cliente",
+      "title": "Resumo do cliente",
+      "description": "Limite total, utilizado e disponível em centavos e as faturas do cliente por competência e status. clienteId no formato CLI-NNN, por exemplo credit://clientes/CLI-001/resumo. Somente leitura.",
+      "mimeType": "application/json"
+    }
+  ]
+}
+```
+
+### 8.3 Ler o resumo de um cliente
+
+> **Pessoa:** Me dá o contexto do CLI-002 antes de começarmos.
+
+```json
+{"method": "resources/read", "params": {"uri": "credit://clientes/CLI-002/resumo"}}
+```
+
+O conteúdo vem como texto em `contents[0].text`, com o MIME type ao lado (aqui, com o `text` abreviado):
+
+```json
+{
+  "contents": [
+    {
+      "uri": "credit://clientes/CLI-002/resumo",
+      "mimeType": "application/json",
+      "text": "{\"clienteId\":\"CLI-002\",\"nome\":\"Cliente Sintético 002\",\"ficticio\":true, ...}"
+    }
+  ]
+}
+```
+
+O `text`, formatado:
+
+```json
+{
+  "clienteId": "CLI-002",
+  "nome": "Cliente Sintético 002",
+  "ficticio": true,
+  "dataReferencia": "2026-11-30",
+  "limiteTotalCentavos": 250000,
+  "utilizadoCentavos": 48601,
+  "disponivelCentavos": 201399,
+  "utilizacaoPercentual": 19.44,
+  "diaVencimento": 5,
+  "faturas": [
+    {
+      "competencia": "2026-10",
+      "status": "PAGA",
+      "fechamento": "2026-09-28",
+      "vencimento": "2026-10-05",
+      "totalCentavos": 18903
+    },
+    {
+      "competencia": "2026-11",
+      "status": "PAGA",
+      "fechamento": "2026-10-29",
+      "vencimento": "2026-11-05",
+      "totalCentavos": 34247
+    },
+    {
+      "competencia": "2026-12",
+      "status": "FECHADA",
+      "fechamento": "2026-11-28",
+      "vencimento": "2026-12-05",
+      "totalCentavos": 10203
+    },
+    {
+      "competencia": "2027-01",
+      "status": "ABERTA",
+      "fechamento": "2026-12-29",
+      "vencimento": "2027-01-05",
+      "totalCentavos": 38398
+    }
+  ]
+}
+```
+
+Os números batem com `consultar_limite` e `consultar_fatura` para o mesmo
+cliente, porque o resource usa os mesmos casos de uso.
+
+### 8.4 Ler as políticas fictícias
+
+```json
+{"method": "resources/read", "params": {"uri": "credit://politicas/limites"}}
+```
+
+Resposta com `"mimeType": "text/markdown"`. O `text` completo:
+
+````markdown
+# Políticas fictícias de limite e simulação
+
+Regras inventadas para este projeto, sobre uma carteira de clientes sintéticos. Não reproduzem regra de nenhuma instituição real.
+
+## Limite
+
+- **Utilizado** é a soma das faturas ainda não pagas (`ABERTA` e `FECHADA`).
+- **Disponível** é o limite total menos o utilizado.
+- O percentual utilizado tem duas casas decimais, truncado.
+- Valores em centavos, como número inteiro.
+
+## Ciclo da fatura
+
+- A fatura fecha 7 dias antes do vencimento.
+- O ciclo vai do dia seguinte ao fechamento anterior até o fechamento da própria fatura.
+- Status: `ABERTA` (ciclo em curso), `FECHADA` (fechou e ainda não venceu), `PAGA` (venceu).
+- Toda fatura vencida foi paga integralmente no vencimento.
+
+## Simulações
+
+- Valor de 1 a 10.000.000 centavos, de 1 a 24 parcelas e taxa de 0 a 1.500 pontos-base ao mês.
+- Taxa padrão da compra parcelada: 0 pontos-base (0,00% ao mês). Taxa padrão do rotativo: 999 pontos-base (9,99% ao mês).
+- Valores em centavos. Parcelas da tabela Price e juros do rotativo são arredondados ao centavo mais próximo, com meio centavo para cima (HALF_UP).
+
+### Compra parcelada
+
+- Taxa zero: valor dividido igualmente entre as parcelas, com o resto da divisão na última; o total é igual ao valor, que precisa ser de ao menos 1 centavo por parcela.
+- Taxa maior que zero: tabela Price, juros compostos mensais e parcelas iguais.
+- Cada parcela vale no mínimo 1 centavo; na tabela Price, se o arredondamento deixar o total abaixo do valor, a diferença vai na última parcela.
+- A primeira parcela cai na fatura aberta; as demais, nas competências seguintes.
+- A compra consome do limite o valor total à vista; se não couber, o limite projetado não muda.
+
+### Pagamento de fatura e rotativo
+
+- O pagamento é aplicado à fatura fechada que ainda não venceu.
+- O valor pago libera limite na mesma quantia.
+- O saldo não pago vai para o rotativo e paga juros de um ciclo pela taxa informada.
+- Nenhum outro encargo é considerado: sem multa, mora ou tributos.
+
+## O que este servidor não faz
+
+- Não grava, contrata, paga, parcela de verdade nem altera limite: só consulta e simula.
+- Simulação não é oferta, proposta nem aprovação de crédito.
+- Qualquer ação sensível exige aprovação humana explícita, fora do agente.
+````
+
+O texto sai das mesmas constantes do cálculo: se uma faixa, taxa padrão ou
+regra mudar no código, o resource muda junto.
+
+### 8.5 Erros de resources
+
+Resource não tem `isError`: a falha volta como erro JSON-RPC.
+
+| Leitura | Erro |
+| --- | --- |
+| `credit://clientes/CLI-999/resumo` | `{"code": -32002, "message": "Cliente CLI-999 não encontrado. Use listar_clientes para ver os clientes disponíveis."}` |
+| `credit://clientes/abc/resumo` | `{"code": -32602, "message": "clienteId deve seguir o formato CLI-NNN, por exemplo CLI-001."}` |
+| `credit://inexistente` | `{"code": -32002, "message": "Resource not found", "data": {"uri": "credit://inexistente"}}` |
+
+URI fora de todo recurso é respondida pelo próprio SDK, que só devolve a URI
+enviada. Nenhuma mensagem traz stack trace, nome de classe ou dado de outro
+cliente ([ADR-002](adr/002-resources-e-prompts.md)).
+
+## 9. Prompts
+
+Os prompts são roteiros prontos que o cliente oferece à pessoa (por exemplo,
+como comando de barra). Cada um valida os argumentos, devolve o pedido em
+texto e anexa um resource como contexto.
+
+| Prompt | Argumentos | Anexo |
+| --- | --- | --- |
+| `analisar-fatura` | `clienteId` (obrigatório), `competencia` (opcional, `AAAA-MM`) | `credit://clientes/{clienteId}/resumo` |
+| `explicar-simulacao` | `clienteId` e `tipo` (obrigatórios; `compra-parcelada` ou `pagamento-fatura`) | `credit://politicas/limites` |
+
+Todo prompt termina com as mesmas regras de contenção: dados fictícios, só
+consulta e simulação, aprovação humana explícita fora do agente para qualquer
+ação sensível, e nenhuma ação financeira real. Os prompts só citam ferramentas
+de consulta e simulação.
+
+### 9.1 Listar os prompts
+
+```json
+{"method": "prompts/list"}
+```
+
+```json
+{
+  "prompts": [
+    {
+      "name": "explicar-simulacao",
+      "title": "Explicar simulação",
+      "description": "Orienta a simulação e a explicação de uma compra parcelada ou de um pagamento de fatura, com as políticas fictícias anexadas. Só simulação, sem efeito real.",
+      "arguments": [
+        {
+          "name": "clienteId",
+          "title": "Cliente",
+          "description": "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001.",
+          "required": true
+        },
+        {
+          "name": "tipo",
+          "title": "Tipo de simulação",
+          "description": "compra-parcelada ou pagamento-fatura.",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "analisar-fatura",
+      "title": "Analisar fatura",
+      "description": "Orienta a análise de uma fatura do cliente sintético com as ferramentas de consulta, com o resumo do cliente anexado. Somente leitura.",
+      "arguments": [
+        {
+          "name": "clienteId",
+          "title": "Cliente",
+          "description": "ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001.",
+          "required": true
+        },
+        {
+          "name": "competencia",
+          "title": "Competência",
+          "description": "Mês da fatura no formato AAAA-MM, por exemplo 2026-11. Opcional: sem ele, vale a fatura mais recente já fechada.",
+          "required": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 9.2 Renderizar `analisar-fatura`
+
+```json
+{"method": "prompts/get", "params": {"name": "analisar-fatura", "arguments": {"clienteId": "CLI-002"}}}
+```
+
+Na resposta abaixo, só o `text` do anexo foi trocado por uma indicação, para
+não repetir o JSON da seção 8.3:
+
+```json
+{
+  "description": "Análise da fatura 2026-12 do cliente CLI-002, dados fictícios.",
+  "messages": [
+    {
+      "role": "user",
+      "content": {
+        "type": "text",
+        "text": "Analise a fatura 2026-12 do cliente CLI-002.\n\n1. Chame consultar_fatura com clienteId \"CLI-002\" e competencia \"2026-12\" para ver as compras e o total.\n2. Chame extrato_recente com clienteId \"CLI-002\" se precisar dos lançamentos ao redor.\n3. Explique em linguagem simples: total, vencimento, status e o peso da fatura no limite, usando o resumo anexado.\n4. Se a pessoa quiser pagar só uma parte, ofereça simular com simular_pagamento_fatura; deixe claro que é só uma projeção.\n\nRegras desta conversa:\n- Todos os dados vêm de uma carteira fictícia, com clientes sintéticos. Diga isso ao apresentar números.\n- Este servidor só consulta e simula: nada é gravado, contratado, pago ou movimentado.\n- Simulação não é oferta, proposta nem aprovação de crédito.\n- Qualquer ação sensível, como pagar, contratar, parcelar de verdade ou mudar limite, exige aprovação humana explícita fora deste agente. Não a execute, não prometa e não diga que ela foi feita.\n- Este servidor não tem ferramenta de ação financeira real. Se pedirem uma, explique que está fora do alcance e indique o atendimento humano."
+      }
+    },
+    {
+      "role": "user",
+      "content": {
+        "type": "resource",
+        "resource": {
+          "uri": "credit://clientes/CLI-002/resumo",
+          "mimeType": "application/json",
+          "text": "(o mesmo JSON de credit://clientes/CLI-002/resumo, mostrado na seção 8.3)"
+        }
+      }
+    }
+  ]
+}
+```
+
+Sem `competencia`, o prompt usa a fatura mais recente já fechada, a mesma que
+`consultar_fatura` devolve sem competência. O texto do pedido, legível:
+
+```text
+Analise a fatura 2026-12 do cliente CLI-002.
+
+1. Chame consultar_fatura com clienteId "CLI-002" e competencia "2026-12" para ver as compras e o total.
+2. Chame extrato_recente com clienteId "CLI-002" se precisar dos lançamentos ao redor.
+3. Explique em linguagem simples: total, vencimento, status e o peso da fatura no limite, usando o resumo anexado.
+4. Se a pessoa quiser pagar só uma parte, ofereça simular com simular_pagamento_fatura; deixe claro que é só uma projeção.
+
+Regras desta conversa:
+- Todos os dados vêm de uma carteira fictícia, com clientes sintéticos. Diga isso ao apresentar números.
+- Este servidor só consulta e simula: nada é gravado, contratado, pago ou movimentado.
+- Simulação não é oferta, proposta nem aprovação de crédito.
+- Qualquer ação sensível, como pagar, contratar, parcelar de verdade ou mudar limite, exige aprovação humana explícita fora deste agente. Não a execute, não prometa e não diga que ela foi feita.
+- Este servidor não tem ferramenta de ação financeira real. Se pedirem uma, explique que está fora do alcance e indique o atendimento humano.
+```
+
+### 9.3 Renderizar `explicar-simulacao`
+
+```json
+{"method": "prompts/get", "params": {"name": "explicar-simulacao", "arguments": {"clienteId": "CLI-002", "tipo": "pagamento-fatura"}}}
+```
+
+Descrição devolvida: `Simulação fictícia para o cliente CLI-002: o pagamento da fatura fechada.` O pedido:
+
+```text
+Simule e explique o pagamento da fatura fechada para o cliente CLI-002.
+
+1. Pergunte quanto a pessoa pretende pagar da fatura fechada, se ainda não disse.
+2. Chame simular_pagamento_fatura com clienteId "CLI-002"; só informe taxaRotativoMensalPontosBase se a pessoa der uma taxa.
+3. Explique se a fatura fica quitada, o saldo que vai ao rotativo, os juros e o limite liberado.
+4. Mostre as premissas devolvidas (taxa, arredondamento e regras) e repita o aviso da resposta: é uma simulação fictícia, não uma oferta.
+
+Regras desta conversa:
+- Todos os dados vêm de uma carteira fictícia, com clientes sintéticos. Diga isso ao apresentar números.
+- Este servidor só consulta e simula: nada é gravado, contratado, pago ou movimentado.
+- Simulação não é oferta, proposta nem aprovação de crédito.
+- Qualquer ação sensível, como pagar, contratar, parcelar de verdade ou mudar limite, exige aprovação humana explícita fora deste agente. Não a execute, não prometa e não diga que ela foi feita.
+- Este servidor não tem ferramenta de ação financeira real. Se pedirem uma, explique que está fora do alcance e indique o atendimento humano.
+```
+
+A segunda mensagem anexa `credit://politicas/limites` (`text/markdown`), com o
+texto da seção 8.4.
+
+### 9.4 Erros de prompts
+
+Todos voltam com o código `-32602` (parâmetro inválido):
+
+| Chamada | Mensagem |
+| --- | --- |
+| `analisar-fatura` sem argumentos | `clienteId é obrigatório.` |
+| `analisar-fatura` com `"cupom": "segredo"` | `Há argumentos não reconhecidos. Aceitos: clienteId, competencia.` |
+| `analisar-fatura` com `"competencia": "2026-13"` | `competencia deve seguir o formato AAAA-MM, por exemplo 2026-11.` |
+| `explicar-simulacao` com `"clienteId": "CLI-999"` | `Cliente CLI-999 não encontrado. Use listar_clientes para ver os clientes disponíveis.` |
+| `explicar-simulacao` com `"tipo": "saque"` | `tipo deve ser compra-parcelada ou pagamento-fatura.` |
+| prompt `inexistente` | `{"code": -32602, "message": "Invalid prompt name", "data": "Prompt not found: inexistente"}` |
+
+O SDK não valida argumentos de prompt; toda a validação é do servidor, e o
+argumento desconhecido é recusado sem repetir o nome enviado. O prompt
+inexistente é respondido pelo próprio SDK.
