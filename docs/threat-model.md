@@ -1,9 +1,10 @@
 # Threat model
 
-Modelo curto de ameaças do `mcp-credit-server` na fase 4. O escopo é um
+Modelo curto de ameaças do `mcp-credit-server` nas fases 4 e 5. O escopo é um
 servidor local, com dados fictícios, que só consulta e simula. As decisões
-estão no [ADR-003](adr/003-autenticacao-limites-auditoria.md) e no
-[ADR-004](adr/004-aprovacao-humana.md).
+estão no [ADR-003](adr/003-autenticacao-limites-auditoria.md), no
+[ADR-004](adr/004-aprovacao-humana.md) e no
+[ADR-005](adr/005-observabilidade-sem-vazamento.md).
 
 ## O que proteger
 
@@ -51,6 +52,9 @@ flowchart LR
 | T10 | Erro interno vaza classe, stack ou dado de outro cliente | `TradutorDeFerramentas` e `ErrosDoProtocolo` sempre respondem com mensagem própria | `TradutorDeFerramentasTest`, `RecursosDeCreditoTest`, `PromptsDeCreditoTest` |
 | T11 | Auditoria vira vazamento de dados | só nomes de argumento aceitos, contagem dos demais, alvo sem URI crua | `AuditoriaTest`, `SabotagemViaHttpTest` |
 | T12 | Sessões abandonadas acumulam | `sessao-ociosa` descarta a sessão sem uso | configuração do transporte |
+| T13 | Trace, métrica ou log viram canal de vazamento | métrica só com `outcome` e `reason` de enum; ID só como atributo de span e só se válido; `http.server.requests` desligada; log e auditoria sem valores | `PrivacidadeDaObservabilidadeTest`, `InstrumentacaoTest` |
+| T14 | Endpoint de diagnóstico expõe configuração ou ambiente | do actuator só `health`, sem detalhes; `env`, `beans`, `metrics` e `loggers` respondem 404 | `SaudeViaHttpTest`, `smoke-http.sh` |
+| T15 | Observabilidade entra no núcleo e acopla regra a ferramenta | `domain` e `application` sem Micrometer nem OpenTelemetry | `CamadasSemObservabilidadeTest` |
 
 ## Riscos aceitos
 
@@ -63,6 +67,10 @@ flowchart LR
 | Allowlist menor deixa prompts citando ferramenta desligada | o agente recebe `-32602` ao tentar e a tentativa é auditada |
 | `listChanged: true` anunciado sem mudar a lista | padrão do Spring AI; as listas são fixas em execução |
 | Tokens estáticos | sem expiração, rotação sem reinício nem escopo por ferramenta; adequado para loopback e demonstração |
+| ID do cliente em atributo de span | o ID é sintético; com dado real seria trocado por ID opaco ou hash com sal |
+| Health e readiness sem token | só `UP`/`DOWN`, sem detalhe, em loopback; probe não envia credencial |
+| Grafana local da imagem LGTM sem autenticação forte | é ferramenta de desenvolvimento, publicada só em `127.0.0.1` e desligada por padrão |
+| SDK registra em WARN o **nome** de um campo recusado pelo schema | é o nome que o cliente mandou, nunca o valor; o teste de privacidade confere que o valor não aparece |
 
 ## Fora de escopo
 

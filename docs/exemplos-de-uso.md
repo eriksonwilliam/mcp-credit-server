@@ -1,4 +1,4 @@
-# Exemplos de uso: ferramentas, resources, prompts e contenção
+# Exemplos de uso: ferramentas, resources, prompts, contenção e observabilidade
 
 Respostas reais do servidor com a massa padrão (`seed: 42`, 20 clientes,
 data de referência `2026-11-30`), capturadas pelo transporte stdio. Como a
@@ -14,7 +14,8 @@ chamada MCP que o agente faz e o `structuredContent` devolvido. A resposta tamb�
 JSON em `content[0].text`, para clientes que ainda não leem conteúdo
 estruturado; ele foi omitido aqui para não repetir. Resources e prompts estão nas seções
 [8](#8-resources) e [9](#9-prompts); autenticação, limites e auditoria do
-transporte HTTP, na [10](#10-contenção-no-transporte-http).
+transporte HTTP, na [10](#10-contenção-no-transporte-http); traces, métricas,
+logs e health, na [11](#11-observabilidade).
 
 ## Ferramentas
 
@@ -859,3 +860,104 @@ crua, corpo e token nunca entram:
 A segunda linha é a consulta a `CLI-999`: o ID pedido não aparece, só o
 resultado `RECUSADO`. No perfil stdio a mesma linha vai para o stderr, com
 `"cliente":"stdio-local","canal":"stdio"`.
+
+## 11. Observabilidade
+
+Capturas reais do jar empacotado, com o perfil `otel` exportando para a stack
+local (`docker compose --profile observabilidade up -d`). A carga foi feita com
+`curl`:
+
+- 20 chamadas de `consultar_limite` e 3 de `simular_compra_parcelada`;
+- `consultar_limite` com `CLI-999` e uma tentativa de `pagar_fatura`;
+- uma leitura de `credit://clientes/CLI-002/resumo`;
+- `analisar-fatura` com `competencia` inválida;
+- uma requisição sem token e outra com `Origin` estranha.
+
+### 11.1 Métrica `mcp.chamadas`
+
+No Prometheus, o timer vira `mcp_chamadas_milliseconds_*`. Os únicos rótulos
+são `outcome` e `reason`, além de `job` e `service_name`, que vêm do recurso
+OpenTelemetry.
+
+```promql
+sum by (outcome, reason) (mcp_chamadas_milliseconds_count)
+```
+
+| outcome | reason | chamadas |
+| --- | --- | --- |
+| recusado | entrada_invalida | 1 |
+| recusado | ferramenta_inexistente | 1 |
+| recusado | nao_autenticado | 1 |
+| recusado | nao_encontrado | 1 |
+| recusado | origem_recusada | 1 |
+| sucesso | nenhum | 24 |
+
+As 24 chamadas com sucesso são as 23 de ferramenta e a leitura do resource. O
+`initialize` e a notificação não passam pela instrumentação, porque não são
+ferramenta, resource nem prompt. O p95 sobre o acumulado da execução, com
+`histogram_quantile(0.95, sum by (le) (mcp_chamadas_milliseconds_bucket))`,
+deu 11,95 ms.
+
+### 11.2 Trace de uma chamada
+
+A leitura do resumo do `CLI-002`, como o Tempo devolve. O span da chamada é
+filho do span HTTP do Spring, e o ID do cliente aparece só no atributo
+`credit.cliente_id`:
+
+```text
+http post /mcp                     exception=none method=POST outcome=SUCCESS status=200 uri=/mcp http.url=/mcp
+└── resource resumo-do-cliente     mcp.tipo=resource mcp.alvo=resumo-do-cliente mcp.cliente=agente-demo
+                                   mcp.canal=http credit.cliente_id=CLI-002 outcome=sucesso reason=nenhum
+```
+
+Uma recusa na borda HTTP também vira span, filho do span HTTP:
+
+```text
+http post                          method=POST outcome=CLIENT_ERROR status=401 uri=UNKNOWN http.url=/mcp
+└── http POST /mcp                 mcp.tipo=http mcp.cliente=anonimo outcome=recusado reason=nao_autenticado
+```
+
+### 11.3 Log ligado ao trace
+
+O padrão de console do Spring Boot põe `[traceId-spanId]` em cada linha, e a
+auditoria grava o mesmo `traceId`:
+
+```text
+2026-12-13T00:54:45.068-03:00  INFO 43980 --- [mcp-credit-server] [.1-18084-exec-5] [8375f579022e21a9c6d03f19ec22a2d6-6a9e79c3d8976f0d] mcp-credit.auditoria                     : {"momento":"2026-12-13T03:54:45.067543300Z","cliente":"agente-demo","canal":"http","tipo":"resource","alvo":"resumo-do-cliente","argumentos":["clienteId"],"argumentosNaoReconhecidos":0,"resultado":"SUCESSO","duracaoMs":5,"traceId":"8375f579022e21a9c6d03f19ec22a2d6"}
+```
+
+O `CLI-002` não está na linha. Com `--logging.structured.format.console=ecs`,
+o console sai em JSON, com `traceId` e `spanId` como campos:
+
+```json
+{"@timestamp":"2026-12-13T03:57:26.608138900Z","log":{"level":"INFO","logger":"mcp-credit.auditoria"},"process":{"pid":23208,"thread":{"name":"http-nio-127.0.0.1-18085-exec-1"}},"service":{"name":"mcp-credit-server","version":"0.1.0-SNAPSHOT"},"message":"{\"momento\":\"2026-12-13T03:57:26.585896900Z\",\"cliente\":\"anonimo\",\"canal\":\"http\",\"tipo\":\"http\",\"alvo\":\"POST /mcp\",\"argumentos\":[],\"argumentosNaoReconhecidos\":0,\"resultado\":\"NAO_AUTENTICADO\",\"duracaoMs\":0,\"traceId\":\"ec40e802c7acbf2cdd8c93dd50db0f25\"}","traceId":"ec40e802c7acbf2cdd8c93dd50db0f25","spanId":"bbd91dda30e7ee12","ecs":{"version":"8.11"}}
+```
+
+### 11.4 Health e readiness
+
+Sem token, só em loopback, sem detalhe:
+
+```text
+GET /actuator/health/readiness  ->  200 {"status":"UP"}
+GET /actuator/health/liveness   ->  200 {"status":"UP"}
+GET /actuator/metrics           ->  404
+GET /actuator/env               ->  404
+```
+
+### 11.5 Painel local
+
+O painel `mcp-credit-server` (`observabilidade/grafana/mcp-credit-server.json`)
+é provisionado do repositório e tem cinco quadros:
+
+- chamadas por `outcome`;
+- recusas e erros por `reason`;
+- latência p50/p95;
+- total no período por desfecho e motivo;
+- lista dos traces recentes das chamadas MCP, com TraceQL no Tempo.
+
+```bash
+docker compose --profile observabilidade up -d
+MCP_CREDIT_HTTP_TOKENS="meu-agente=$(openssl rand -hex 32)" \
+  java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=otel
+# Grafana em http://127.0.0.1:3000, painel "mcp-credit-server"
+```
