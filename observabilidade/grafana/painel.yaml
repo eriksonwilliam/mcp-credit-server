@@ -1,0 +1,9 @@
+# Provisiona o painel do projeto; os datasources (Prometheus, Tempo e Loki)
+# já vêm provisionados pela imagem grafana/otel-lgtm, com os uids usados no painel.
+apiVersion: 1
+providers:
+  - name: mcp-credit-server
+    type: file
+    options:
+      path: /otel-lgtm/mcp-credit
+      foldersFromFilesStructure: false

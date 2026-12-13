@@ -1,8 +1,8 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.http;
 
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
 import dev.eriksonwilliam.mcpcredit.infrastructure.mcp.Chamador;
 import dev.eriksonwilliam.mcpcredit.infrastructure.mcp.PropriedadesDasFerramentas;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
@@ -73,10 +73,10 @@ public class SegurancaHttpConfiguration {
     @Bean
     FilterRegistrationBean<FiltroDeSegurancaMcp> filtroDeSegurancaMcp(
             DefaultServerTransportSecurityValidator validador, TokensDeAcesso tokens,
-            LimitadorDeRequisicoes limitador, Auditor auditor, PropriedadesDeSegurancaHttp propriedades,
+            LimitadorDeRequisicoes limitador, Instrumentacao instrumentacao, PropriedadesDeSegurancaHttp propriedades,
             PropriedadesDasFerramentas ferramentas) {
         FilterRegistrationBean<FiltroDeSegurancaMcp> registro = new FilterRegistrationBean<>(new FiltroDeSegurancaMcp(
-                validador, tokens, limitador, auditor, McpJsonDefaults.getMapper(),
+                validador, tokens, limitador, instrumentacao, McpJsonDefaults.getMapper(),
                 propriedades.tamanhoMaximoDaRequisicaoBytes(), new HashSet<>(ferramentas.permitidas())));
         registro.addUrlPatterns(FiltroDeSegurancaMcp.ALVO, FiltroDeSegurancaMcp.ALVO + "/*");
         return registro;

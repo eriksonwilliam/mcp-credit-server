@@ -2,6 +2,9 @@ package dev.eriksonwilliam.mcpcredit.infrastructure.auditoria;
 
 import dev.eriksonwilliam.mcpcredit.application.RegistroDeAuditoria;
 import dev.eriksonwilliam.mcpcredit.application.TrilhaDeAuditoria;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,5 +33,10 @@ public final class TrilhaEmMemoria implements TrilhaDeAuditoria {
 
     public Auditor auditor() {
         return new Auditor(this, Clock.fixed(INSTANTE, ZoneOffset.UTC));
+    }
+
+    /** Instrumentação que só audita de verdade: span no-op e métricas descartáveis. */
+    public Instrumentacao instrumentacao() {
+        return new Instrumentacao(auditor(), Tracer.NOOP, new SimpleMeterRegistry());
     }
 }

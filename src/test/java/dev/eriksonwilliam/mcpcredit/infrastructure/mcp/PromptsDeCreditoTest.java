@@ -40,7 +40,7 @@ class PromptsDeCreditoTest {
     private final ConsultasDeCredito consultas = new ConsultasDeCredito(new CarteiraEmMemoria(
             new GeradorDeCarteira().gerar(42, 20, LocalDate.of(2026, 11, 30))));
     private final TrilhaEmMemoria trilha = new TrilhaEmMemoria();
-    private final ErrosDoProtocolo erros = new ErrosDoProtocolo(trilha.auditor());
+    private final ErrosDoProtocolo erros = new ErrosDoProtocolo(trilha.instrumentacao());
     private final List<SyncPromptSpecification> prompts = new PromptsDeCredito(consultas,
             new RecursosDeCredito(consultas, McpJsonDefaults.getMapper(), erros), erros).todos();
 

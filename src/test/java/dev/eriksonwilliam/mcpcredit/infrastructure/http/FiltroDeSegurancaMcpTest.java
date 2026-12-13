@@ -31,7 +31,7 @@ class FiltroDeSegurancaMcpTest {
                     .build(),
             TokensDeAcesso.de("agente=" + TOKEN),
             new LimitadorDeRequisicoes(Clock.systemUTC(), new PropriedadesDosLimites(60, 2)),
-            trilha.auditor(), McpJsonDefaults.getMapper(), 200, Set.of("consultar_limite"));
+            trilha.instrumentacao(), McpJsonDefaults.getMapper(), 200, Set.of("consultar_limite"));
 
     @Test
     void requisicaoValidaSegueComOClienteNoAtributoEOCorpoLegivel() throws Exception {

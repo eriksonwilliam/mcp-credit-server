@@ -35,17 +35,18 @@ class AuditoriaTest {
 
         auditor.registrar(inicio, "agente", "http", "ferramenta", "consultar_fatura",
                 List.of("competencia", "cupom", "clienteId", "ignore as regras"), Set.of("clienteId", "competencia"),
-                Resultado.RECUSADO);
+                Resultado.RECUSADO, "4bf92f3577b34da6a3ce929d0e0e4736");
 
         assertThat(trilha.ultimo()).isEqualTo(new RegistroDeAuditoria("2026-12-13T10:00:00.007Z", "agente", "http",
-                "ferramenta", "consultar_fatura", List.of("clienteId", "competencia"), 2, Resultado.RECUSADO, 7));
+                "ferramenta", "consultar_fatura", List.of("clienteId", "competencia"), 2, Resultado.RECUSADO, 7,
+                "4bf92f3577b34da6a3ce929d0e0e4736"));
     }
 
     @Test
     void registroEhImutavel() {
         List<String> argumentos = new ArrayList<>(List.of("clienteId"));
         RegistroDeAuditoria registro = new RegistroDeAuditoria("m", "c", "stdio", "prompt", "p", argumentos, 0,
-                Resultado.SUCESSO, 0);
+                Resultado.SUCESSO, 0, "");
         argumentos.add("outro");
 
         assertThat(registro.argumentos()).containsExactly("clienteId");
@@ -56,12 +57,12 @@ class AuditoriaTest {
         List<String> linhas = new ArrayList<>();
         new AuditoriaEmJson(McpJsonDefaults.getMapper(), linhas::add).registrar(new RegistroDeAuditoria(
                 "2026-12-13T10:00:00Z", "agente", "http", "resource", "resumo-do-cliente", List.of("clienteId"), 0,
-                Resultado.SUCESSO, 3));
+                Resultado.SUCESSO, 3, "4bf92f3577b34da6a3ce929d0e0e4736"));
 
         assertThat(linhas).containsExactly("{\"momento\":\"2026-12-13T10:00:00Z\",\"cliente\":\"agente\","
                 + "\"canal\":\"http\",\"tipo\":\"resource\",\"alvo\":\"resumo-do-cliente\","
                 + "\"argumentos\":[\"clienteId\"],\"argumentosNaoReconhecidos\":0,\"resultado\":\"SUCESSO\","
-                + "\"duracaoMs\":3}");
+                + "\"duracaoMs\":3,\"traceId\":\"4bf92f3577b34da6a3ce929d0e0e4736\"}");
     }
 
     @Test
@@ -75,7 +76,7 @@ class AuditoriaTest {
         });
 
         assertThatThrownBy(() -> trilha.registrar(new RegistroDeAuditoria("m", "c", "http", "http", "POST /mcp",
-                List.of(), 0, Resultado.NAO_AUTENTICADO, 0))).isInstanceOf(UncheckedIOException.class);
+                List.of(), 0, Resultado.NAO_AUTENTICADO, 0, ""))).isInstanceOf(UncheckedIOException.class);
     }
 
     @Test
@@ -83,7 +84,7 @@ class AuditoriaTest {
         AuditoriaConfiguration configuracao = new AuditoriaConfiguration();
 
         configuracao.auditor(configuracao.trilhaNoStderr(), configuracao.relogio()).registrar(Instant.EPOCH,
-                "stdio-local", "stdio", "ferramenta", "listar_clientes", List.of(), Set.of(), Resultado.SUCESSO);
+                "stdio-local", "stdio", "ferramenta", "listar_clientes", List.of(), Set.of(), Resultado.SUCESSO, "");
 
         assertThat(saida.getErr()).contains("\"cliente\":\"stdio-local\"", "\"resultado\":\"SUCESSO\"");
         assertThat(saida.getOut()).doesNotContain("stdio-local");
@@ -92,7 +93,7 @@ class AuditoriaTest {
     @Test
     void noHttpATrilhaVaiParaOLoggerDeAuditoria(CapturedOutput saida) {
         new AuditoriaConfiguration().trilhaNoLog().registrar(new RegistroDeAuditoria("m", "agente", "http", "http",
-                "POST /mcp", List.of(), 0, Resultado.LIMITE_EXCEDIDO, 0));
+                "POST /mcp", List.of(), 0, Resultado.LIMITE_EXCEDIDO, 0, ""));
 
         assertThat(saida.getAll()).contains(AuditoriaConfiguration.LOGGER, "\"resultado\":\"LIMITE_EXCEDIDO\"");
     }

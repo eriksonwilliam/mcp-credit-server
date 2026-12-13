@@ -1,7 +1,7 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
 import dev.eriksonwilliam.mcpcredit.application.ConsultasDeCredito;
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncResourceSpecification;
@@ -15,8 +15,8 @@ import org.springframework.context.annotation.Configuration;
 public class RecursosEPromptsMcpConfiguration {
 
     @Bean
-    ErrosDoProtocolo errosDoProtocolo(Auditor auditor) {
-        return new ErrosDoProtocolo(auditor);
+    ErrosDoProtocolo errosDoProtocolo(Instrumentacao instrumentacao) {
+        return new ErrosDoProtocolo(instrumentacao);
     }
 
     @Bean

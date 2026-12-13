@@ -1,0 +1,17 @@
+# Visualização local da observabilidade (ADR-005): coletor OTLP, Prometheus,
+# Tempo, Loki e Grafana numa imagem só. O servidor roda fora do Docker, com o
+# perfil otel, e exporta para as portas 4317/4318 publicadas só em loopback.
+#
+#   docker compose --profile observabilidade up -d
+#   Grafana: http://127.0.0.1:3000 (painel "mcp-credit-server")
+services:
+  lgtm:
+    profiles: [observabilidade]
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./observabilidade/grafana/painel.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/mcp-credit.yaml:ro
+      - ./observabilidade/grafana/mcp-credit-server.json:/otel-lgtm/mcp-credit/mcp-credit-server.json:ro

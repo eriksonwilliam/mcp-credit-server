@@ -20,7 +20,7 @@ class TradutorDeFerramentasTest {
 
     private final TrilhaEmMemoria trilha = new TrilhaEmMemoria();
     private final TradutorDeFerramentas tradutor =
-            new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.auditor(), 10_000);
+            new TradutorDeFerramentas(McpJsonDefaults.getMapper(), trilha.instrumentacao(), 10_000);
 
     @Test
     void especificacaoDeclaraSomenteLeituraESchemas() {

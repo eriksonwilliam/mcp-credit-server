@@ -1,14 +1,13 @@
 package dev.eriksonwilliam.mcpcredit.infrastructure.mcp;
 
-import dev.eriksonwilliam.mcpcredit.application.RegistroDeAuditoria.Resultado;
 import dev.eriksonwilliam.mcpcredit.domain.ErroDeDominio;
 import dev.eriksonwilliam.mcpcredit.domain.NaoEncontradoException;
-import dev.eriksonwilliam.mcpcredit.infrastructure.auditoria.Auditor;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Instrumentacao;
+import dev.eriksonwilliam.mcpcredit.infrastructure.observabilidade.Motivo;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.ErrorCodes;
-import java.time.Instant;
-import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -30,44 +29,46 @@ public final class ErrosDoProtocolo {
 
     private static final Logger LOG = LoggerFactory.getLogger(ErrosDoProtocolo.class);
 
-    private final Auditor auditor;
+    private final Instrumentacao instrumentacao;
 
-    public ErrosDoProtocolo(Auditor auditor) {
-        this.auditor = auditor;
+    public ErrosDoProtocolo(Instrumentacao instrumentacao) {
+        this.instrumentacao = instrumentacao;
     }
 
     /** Leitura de resource: o que não existe vira {@code -32002}; entrada inválida, {@code -32602}. */
-    public <T> T lendoRecurso(McpSyncServerExchange exchange, String recurso, Set<String> variaveis,
+    public <T> T lendoRecurso(McpSyncServerExchange exchange, String recurso, Map<String, String> variaveis,
             Supplier<T> leitura) {
-        return executar(exchange, "resource", recurso, variaveis, variaveis, ErrorCodes.RESOURCE_NOT_FOUND, leitura);
+        return executar(exchange, "resource", recurso, variaveis, variaveis.keySet(), ErrorCodes.RESOURCE_NOT_FOUND,
+                leitura);
     }
 
     /** Renderização de prompt: argumento inválido ou cliente inexistente viram {@code -32602}. */
-    public <T> T renderizandoPrompt(McpSyncServerExchange exchange, String prompt, Collection<String> recebidos,
+    public <T> T renderizandoPrompt(McpSyncServerExchange exchange, String prompt, Map<String, ?> argumentos,
             Set<String> aceitos, Supplier<T> renderizacao) {
-        return executar(exchange, "prompt", prompt, recebidos, aceitos, ErrorCodes.INVALID_PARAMS, renderizacao);
+        return executar(exchange, "prompt", prompt, argumentos == null ? Map.of() : argumentos, aceitos,
+                ErrorCodes.INVALID_PARAMS, renderizacao);
     }
 
-    private <T> T executar(McpSyncServerExchange exchange, String tipo, String alvo, Collection<String> recebidos,
+    private <T> T executar(McpSyncServerExchange exchange, String tipo, String alvo, Map<String, ?> recebidos,
             Set<String> aceitos, int codigoDeNaoEncontrado, Supplier<T> acao) {
-        Instant inicio = auditor.agora();
-        Chamador chamador = Chamador.de(exchange);
-        Resultado resultado = Resultado.ERRO_INTERNO;
+        Instrumentacao.Chamada chamada = instrumentacao.iniciar(Chamador.de(exchange), tipo, alvo);
+        Motivo motivo = Motivo.INTERNO;
         try {
+            chamada.clienteId(recebidos.get("clienteId"));
             T resposta = acao.get();
-            resultado = Resultado.SUCESSO;
+            motivo = Motivo.NENHUM;
             return resposta;
         } catch (NaoEncontradoException naoEncontrado) {
-            resultado = Resultado.RECUSADO;
+            motivo = Motivo.NAO_ENCONTRADO;
             throw erro(codigoDeNaoEncontrado, naoEncontrado.getMessage());
         } catch (ErroDeDominio invalido) {
-            resultado = Resultado.RECUSADO;
+            motivo = Motivo.ENTRADA_INVALIDA;
             throw erro(ErrorCodes.INVALID_PARAMS, invalido.getMessage());
         } catch (RuntimeException inesperada) {
             LOG.error("Falha inesperada ao atender {} {}", tipo, alvo, inesperada);
             throw erro(ErrorCodes.INTERNAL_ERROR, MENSAGEM_DE_ERRO_INTERNO);
         } finally {
-            auditor.registrar(inicio, chamador.cliente(), chamador.canal(), tipo, alvo, recebidos, aceitos, resultado);
+            chamada.encerrar(motivo, recebidos.keySet(), aceitos);
         }
     }
 
