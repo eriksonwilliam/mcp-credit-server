@@ -2,7 +2,7 @@
 
 Servidor [MCP](https://modelcontextprotocol.io) em Java (Spring Boot + Spring AI) que expõe um domínio de **crédito fictício** para agentes de IA — somente leitura e simulação, sem nenhuma movimentação real.
 
-> **Status:** fase 3 — consultas, simulações (compra parcelada e pagamento com rotativo), resources e prompts sobre o domínio fictício, sem gravar nada. Sem banco e sem dado real.
+> **Status:** fase 4 — consultas, simulações, resources e prompts sobre o domínio fictício, com token bearer no HTTP, allowlist de ferramentas, limites, rate limit por cliente e trilha de auditoria. Nada é gravado; sem banco e sem dado real.
 
 ## Por que existe
 
@@ -12,7 +12,7 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 
 - **Somente leitura e simulação.** Nenhuma ferramenta cria, altera ou liquida crédito real.
 - **Dados fictícios.** Clientes, limites e faturas são sintéticos, sem dado pessoal ou de empregador.
-- **Aprovação humana.** Ações sensíveis param e pedem confirmação fora do agente.
+- **Aprovação humana.** O servidor não tem ação sensível; qualquer ação dessas é decidida por uma pessoa, fora do agente ([ADR-004](docs/adr/004-aprovacao-humana.md)).
 - **Contenção por padrão.** Allowlist de ferramentas, validação de entrada, limites e trilha de auditoria.
 - **Evidência reproduzível.** Testes e observabilidade desde o início, não como enfeite final.
 
@@ -26,7 +26,7 @@ Demonstrar, de forma reproduzível, como expor capacidades de um domínio financ
 | MCP Java SDK | 2.2.0 |
 | Build | Maven 3.9.16 via wrapper |
 
-Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes no [ADR-000](docs/adr/000-stack-e-transporte.md), no [ADR-001](docs/adr/001-borda-mcp-e-erros.md) e no [ADR-002](docs/adr/002-resources-e-prompts.md); visão C4 em [docs/arquitetura.md](docs/arquitetura.md).
+Transporte principal **Streamable HTTP** em `http://127.0.0.1:8080/mcp`; **stdio** como perfil alternativo. Testes com JUnit e gate de cobertura de 100% (linha e branch) via JaCoCo. Decisões, alternativas e fontes nos ADRs: [000](docs/adr/000-stack-e-transporte.md) (stack e transporte), [001](docs/adr/001-borda-mcp-e-erros.md) (borda e erros), [002](docs/adr/002-resources-e-prompts.md) (resources e prompts), [003](docs/adr/003-autenticacao-limites-auditoria.md) (autenticação, limites e auditoria) e [004](docs/adr/004-aprovacao-humana.md) (aprovação humana). Visão C4 em [docs/arquitetura.md](docs/arquitetura.md) e ameaças em [docs/threat-model.md](docs/threat-model.md).
 
 ## Como rodar
 
@@ -34,15 +34,20 @@ Requisito: JDK 25 com `JAVA_HOME` apontando para ele. O Maven vem pelo wrapper.
 
 ```bash
 ./mvnw verify            # compila, roda os testes e aplica o gate de cobertura
+
+# o transporte HTTP só sobe com pelo menos um token (32 caracteres ou mais)
+export MCP_CREDIT_HTTP_TOKENS="meu-agente=$(openssl rand -hex 32)"
 ./mvnw spring-boot:run   # sobe o servidor MCP em http://127.0.0.1:8080/mcp
 ```
 
-No Windows, use `mvnw.cmd` no lugar de `./mvnw`.
+No Windows, use `mvnw.cmd` no lugar de `./mvnw` e `$env:MCP_CREDIT_HTTP_TOKENS = "..."` no PowerShell.
+
+`MCP_CREDIT_HTTP_TOKENS` aceita vários clientes, separados por vírgula: `agente-a=<token>,agente-b=<token>`. O nome aparece na auditoria e separa o rate limit; o token fica só na variável de ambiente, nunca no código, no `application.yaml` ou no log.
 
 ### Conectar um cliente MCP
 
-- **HTTP (Streamable):** aponte o cliente para `http://127.0.0.1:8080/mcp`.
-- **stdio:** depois de `./mvnw package`, configure o cliente para iniciar o processo:
+- **HTTP (Streamable):** aponte o cliente para `http://127.0.0.1:8080/mcp` com o cabeçalho `Authorization: Bearer <token>`.
+- **stdio:** depois de `./mvnw package`, configure o cliente para iniciar o processo (sem token: é um processo filho local do próprio cliente):
 
   ```bash
   java -jar target/mcp-credit-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=stdio
@@ -91,14 +96,31 @@ Os argumentos são validados pelo servidor e argumento desconhecido é recusado.
 
 20 clientes ("Cliente Sintético 001" a "020", IDs `CLI-001` a `CLI-020`), gerados com seed fixa e ancorados numa data de referência fixa (`2026-11-30`): a mesma configuração produz sempre a mesma carteira, em qualquer máquina e em qualquer dia. Ajustável em `mcp-credit.carteira` no `application.yaml`. As regras do ciclo (fechamento 7 dias antes do vencimento, pagamento integral no vencimento) são **convenções fictícias** deste projeto, descritas em [docs/exemplos-de-uso.md](docs/exemplos-de-uso.md#convenções-fictícias-do-domínio).
 
-### Segurança do endpoint HTTP
+### Segurança e contenção
 
-O endpoint escuta só em `127.0.0.1` e valida os cabeçalhos com o validador oficial do SDK MCP: `Host` fora de `mcp-credit.http.hosts-permitidos` recebe 421 (proteção contra DNS rebinding) e `Origin` presente e fora de `mcp-credit.http.origens-permitidas` recebe 403. Não há autenticação até a fase 4; não exponha em rede.
+O endpoint escuta só em `127.0.0.1`. Antes de qualquer ferramenta, resource ou prompt, um filtro confere, nesta ordem ([ADR-003](docs/adr/003-autenticacao-limites-auditoria.md)):
 
-### Fumaça do stdio
+| Verificação | Falha |
+| --- | --- |
+| `Host` e `Origin` (validador oficial do SDK MCP, contra DNS rebinding) | 421 / 403 |
+| Token bearer de `MCP_CREDIT_HTTP_TOKENS` | 401 com `WWW-Authenticate: Bearer` |
+| Rate limit por cliente autenticado (`mcp-credit.limites`) | 429 com `Retry-After` |
+| Tamanho do corpo (`mcp-credit.http.tamanho-maximo-da-requisicao-bytes`) | 411 / 413 |
+
+- **Allowlist:** só as ferramentas listadas em `mcp-credit.ferramentas.permitidas` são registradas. Um nome que não existe impede a subida.
+- **Entrada:** schema com tipo, faixa, padrão, `maxLength` e recusa de campo extra, mais a mesma validação no servidor (dupla barreira).
+- **Saída:** resposta de ferramenta acima de `mcp-credit.ferramentas.tamanho-maximo-da-resposta-bytes` vira erro sem conteúdo.
+- **Sessão:** a sessão MCP ociosa expira em `mcp-credit.http.sessao-ociosa`.
+- **Auditoria:** uma linha JSON por chamada no logger `mcp-credit.auditoria` (no stdio, no stderr), com quem, o quê, quando, resultado e duração. Só os nomes dos argumentos entram, nunca os valores nem o token.
+- **Aprovação humana:** o servidor não tem ação sensível, então não há o que aprovar. Ferramenta de escrita não existe e simulação nunca vira ação, e há teste para as duas coisas ([ADR-004](docs/adr/004-aprovacao-humana.md)).
+
+Ameaças, mitigações e riscos aceitos em [docs/threat-model.md](docs/threat-model.md). Respostas reais de 401, 403, 413, 429 e linhas de auditoria na [seção 10 dos exemplos](docs/exemplos-de-uso.md#10-contenção-no-transporte-http). Os tokens estáticos servem para loopback e demonstração; não são autenticação de produção.
+
+### Fumaças
 
 ```bash
 scripts/smoke-stdio.sh   # sobe o jar via stdio: handshake, listas, ferramentas, resources e prompts
+scripts/smoke-http.sh    # sobe o jar via HTTP com token gerado: 401, 200, ferramenta de escrita inexistente e 429
 ```
 
 ## Roteiro
