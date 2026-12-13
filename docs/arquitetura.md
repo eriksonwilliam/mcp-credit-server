@@ -23,8 +23,8 @@ C4Context
 
 - Não há sistema externo de crédito, banco, bureau ou pagamento: a carteira é
   gerada localmente a partir de uma seed fixa.
-- O servidor não executa ação financeira. A aprovação humana fica fora dele e
-  ganha controle próprio na fase 4.
+- O servidor não executa ação financeira. A aprovação humana fica fora dele,
+  e não existe ação sensível para aprovar ([ADR-004](adr/004-aprovacao-humana.md)).
 
 ## Nível 2 — Contêineres
 
@@ -35,13 +35,19 @@ C4Container
     System_Ext(agente, "Agente de IA", "Cliente MCP")
 
     System_Boundary(servidor, "mcp-credit-server (um processo JVM)") {
-        Container(borda, "Borda MCP", "Spring AI 2.1 + MCP Java SDK 2.2", "Transporte, validação de Origin/Host, especificações de tools, resources e prompts, tradução de erros")
+        Container(filtro, "Filtro de segurança", "Servlet filter", "Origin/Host, token bearer, rate limit por cliente, tamanho do corpo")
+        Container(borda, "Borda MCP", "Spring AI 2.1 + MCP Java SDK 2.2", "Transporte, allowlist, especificações de tools, resources e prompts, tradução de erros")
+        Container(auditoria, "Trilha de auditoria", "Java 25", "Uma linha JSON por chamada, sem valores de argumento nem segredo")
         Container(aplicacao, "Casos de uso", "Java 25", "Consultas, simulações, resumo do cliente e políticas fictícias")
         Container(dominio, "Domínio", "Java 25, sem framework", "Cliente, fatura, limite, simulador; dinheiro em centavos")
         ContainerDb(carteira, "Carteira em memória", "Java 25", "Massa fictícia determinística, somente leitura")
     }
 
-    Rel(agente, borda, "JSON-RPC", "Streamable HTTP em 127.0.0.1:8080/mcp ou stdio")
+    Rel(agente, filtro, "JSON-RPC + Bearer", "Streamable HTTP em 127.0.0.1:8080/mcp")
+    Rel(filtro, borda, "Requisição autenticada")
+    Rel(agente, borda, "JSON-RPC", "stdio, sem token")
+    Rel(filtro, auditoria, "Recusas")
+    Rel(borda, auditoria, "Cada chamada")
     Rel(borda, aplicacao, "Chama")
     Rel(aplicacao, dominio, "Usa")
     Rel(aplicacao, carteira, "Lê pela porta CarteiraConsulta")
@@ -49,7 +55,9 @@ C4Container
 
 | Contêiner | Pacote | Responsabilidade |
 | --- | --- | --- |
-| Borda MCP | `infrastructure.mcp`, `infrastructure.http` | traduz MCP para casos de uso e devolve erros sem vazamento ([ADR-001](adr/001-borda-mcp-e-erros.md), [ADR-002](adr/002-resources-e-prompts.md)) |
+| Filtro de segurança | `infrastructure.http` | recusa antes do SDK quem não tem token, origem válida, ficha ou tamanho aceitável ([ADR-003](adr/003-autenticacao-limites-auditoria.md)) |
+| Borda MCP | `infrastructure.mcp` | traduz MCP para casos de uso e devolve erros sem vazamento ([ADR-001](adr/001-borda-mcp-e-erros.md), [ADR-002](adr/002-resources-e-prompts.md)) |
+| Trilha de auditoria | `application` (porta), `infrastructure.auditoria` | registra quem, o quê, quando e resultado ([ADR-003](adr/003-autenticacao-limites-auditoria.md)) |
 | Casos de uso | `application` | orquestra consultas e simulações; define a porta `CarteiraConsulta` |
 | Domínio | `domain` | regras puras, sem I/O nem anotação |
 | Carteira em memória | `infrastructure.carteira` | adapter da porta, gerado pela seed configurada |

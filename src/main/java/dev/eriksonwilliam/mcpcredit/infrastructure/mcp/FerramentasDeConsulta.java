@@ -15,7 +15,7 @@ public final class FerramentasDeConsulta {
             {"type":"object","properties":{},"additionalProperties":false}""";
 
     static final String CLIENTE_ID = """
-            "clienteId":{"type":"string","pattern":"^CLI-[0-9]{3}$",\
+            "clienteId":{"type":"string","maxLength":64,"pattern":"^CLI-[0-9]{3}$",\
             "description":"ID do cliente sintético no formato CLI-NNN, por exemplo CLI-001. Obtenha com listar_clientes."}""";
 
     private FerramentasDeConsulta() {
@@ -49,7 +49,7 @@ public final class FerramentasDeConsulta {
                                 + "vencimento, total em centavos e as compras do ciclo. Sem competencia, traz a fatura "
                                 + "mais recente já fechada. Somente leitura.",
                         "{\"type\":\"object\",\"properties\":{" + CLIENTE_ID + ","
-                                + "\"competencia\":{\"type\":\"string\",\"pattern\":\"^[0-9]{4}-[0-9]{2}$\","
+                                + "\"competencia\":{\"type\":\"string\",\"maxLength\":64,\"pattern\":\"^[0-9]{4}-[0-9]{2}$\","
                                 + "\"description\":\"Mês da fatura no formato AAAA-MM, por exemplo 2026-11. "
                                 + "Opcional.\"}},"
                                 + "\"required\":[\"clienteId\"],\"additionalProperties\":false}",

@@ -8,25 +8,19 @@ import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
  * Sobe o servidor de verdade (porta aleatória, transporte Streamable HTTP) e
  * conversa com ele usando o cliente oficial do SDK MCP, como um agente faria.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class McpHandshakeSmokeTest {
-
-    @LocalServerPort
-    private int port;
+class McpHandshakeSmokeTest extends ServidorDeTeste {
 
     private HttpClientStreamableHttpTransport transport;
     private McpSyncClient client;
 
     @BeforeEach
     void connect() {
-        transport = ClienteMcpDeTeste.transporte(port);
+        transport = ClienteMcpDeTeste.transporte(porta);
         client = ClienteMcpDeTeste.conectar(transport);
     }
 

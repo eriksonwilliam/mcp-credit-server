@@ -14,6 +14,7 @@ import io.modelcontextprotocol.util.DefaultMcpUriTemplateManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -31,10 +32,12 @@ public final class RecursosDeCredito {
 
     private final ConsultasDeCredito consultas;
     private final McpJsonMapper json;
+    private final ErrosDoProtocolo erros;
 
-    public RecursosDeCredito(ConsultasDeCredito consultas, McpJsonMapper json) {
+    public RecursosDeCredito(ConsultasDeCredito consultas, McpJsonMapper json, ErrosDoProtocolo erros) {
         this.consultas = consultas;
         this.json = json;
+        this.erros = erros;
     }
 
     public List<SyncResourceSpecification> estaticos() {
@@ -64,8 +67,8 @@ public final class RecursosDeCredito {
                 .mimeType(JSON)
                 .build();
         DefaultMcpUriTemplateManager modelo = new DefaultMcpUriTemplateManager(URI_RESUMO_DO_CLIENTE);
-        return List.of(new SyncResourceTemplateSpecification(resumo, (exchange, requisicao) -> ErrosDoProtocolo
-                .lendoRecurso(requisicao.uri(), () -> new ReadResourceResult(List.of(
+        return List.of(new SyncResourceTemplateSpecification(resumo, (exchange, requisicao) -> erros.lendoRecurso(
+                exchange, resumo.name(), Set.of("clienteId"), () -> new ReadResourceResult(List.of(
                         resumo(modelo.extractVariableValues(requisicao.uri()).get("clienteId")))))));
     }
 
@@ -87,9 +90,9 @@ public final class RecursosDeCredito {
         return URI_RESUMO_DO_CLIENTE.replace("{clienteId}", clienteId);
     }
 
-    private static SyncResourceSpecification estatico(Resource recurso, Supplier<TextResourceContents> leitura) {
-        return new SyncResourceSpecification(recurso, (exchange, requisicao) -> ErrosDoProtocolo
-                .lendoRecurso(requisicao.uri(), () -> new ReadResourceResult(List.of(leitura.get()))));
+    private SyncResourceSpecification estatico(Resource recurso, Supplier<TextResourceContents> leitura) {
+        return new SyncResourceSpecification(recurso, (exchange, requisicao) -> erros.lendoRecurso(
+                exchange, recurso.name(), Set.of(), () -> new ReadResourceResult(List.of(leitura.get()))));
     }
 
     private String escrever(Object resposta) {
