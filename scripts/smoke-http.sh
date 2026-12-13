@@ -46,7 +46,8 @@ expect() {
 
 cabecalhos="$(mktemp)"
 expect "sem token: 401" "$(post "$cabecalhos" "$initialize")" 401
-grep -qi '^WWW-Authenticate: Bearer' "$cabecalhos" && echo "ok   401 traz WWW-Authenticate: Bearer"
+grep -qi '^WWW-Authenticate: Bearer' "$cabecalhos" || { echo "FALHA: 401 sem WWW-Authenticate" >&2; exit 1; }
+echo "ok   401 traz WWW-Authenticate: Bearer"
 expect "token errado: 401" "$(post "$cabecalhos" "$initialize" -H "Authorization: Bearer $(openssl rand -hex 32)")" 401
 
 expect "com token: 200" "$(post "$cabecalhos" "$initialize" -H "Authorization: Bearer $token")" 200
@@ -65,7 +66,8 @@ for _ in $(seq 1 "$rajada"); do
     [[ "$status" == 429 ]] && break
 done
 expect "rajada acima do limite: 429" "$status" 429
-grep -qi '^Retry-After: [0-9]' "$cabecalhos" && echo "ok   429 traz Retry-After"
+grep -qi '^Retry-After: [0-9]' "$cabecalhos" || { echo "FALHA: 429 sem Retry-After" >&2; exit 1; }
+echo "ok   429 traz Retry-After"
 
 grep -q '"resultado":"FERRAMENTA_INEXISTENTE"' "$log" && echo "ok   auditoria registrou a ferramenta inexistente" \
     || { echo "FALHA: auditoria sem FERRAMENTA_INEXISTENTE" >&2; exit 1; }

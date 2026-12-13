@@ -33,3 +33,8 @@ jobs:
 
       - name: Fumaça do transporte stdio
         run: scripts/smoke-stdio.sh
+
+      # Sobe o jar com um token gerado na hora e confere 401, 200, ferramenta de
+      # escrita inexistente e 429 na rajada acima do limite.
+      - name: Fumaça do transporte HTTP com autenticação e limites
+        run: scripts/smoke-http.sh
